@@ -8,6 +8,18 @@ export class VRButton {
       async function onSessionStarted(session) {
         session.addEventListener('end', onSessionEnded);
         await renderer.xr.setSession(session);
+
+        // Optimize framerate for Oculus Rift / PCVR (prefer 90Hz or 80Hz for Rift/Rift S)
+        try {
+          if (session.supportedFrameRates && session.updateTargetFrameRate) {
+            const rates = Array.from(session.supportedFrameRates).sort((a, b) => b - a);
+            const targetRate = rates.find(r => r === 90 || r === 80) || rates.find(r => r <= 90) || rates[0];
+            if (targetRate) {
+              await session.updateTargetFrameRate(targetRate);
+            }
+          }
+        } catch (e) {}
+
         button.textContent = 'EXIT VR';
         currentSession = session;
       }
@@ -31,7 +43,10 @@ export class VRButton {
 
       button.onclick = function () {
         if (currentSession === null) {
-          const sessionInit = { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking', 'layers'] };
+          const sessionInit = {
+            requiredFeatures: ['local-floor'],
+            optionalFeatures: ['bounded-floor', 'hand-tracking']
+          };
           navigator.xr.requestSession('immersive-vr', sessionInit).then(onSessionStarted);
         } else {
           currentSession.end();

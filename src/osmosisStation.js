@@ -418,7 +418,7 @@ export class OsmosisStation {
 
     // Smooth progressive kinetics
     if (this.cellProgress < 1.0) {
-      this.cellProgress = Math.min(1.0, this.cellProgress + 0.02);
+      this.cellProgress = Math.min(1.0, this.cellProgress + 0.03);
     }
 
     if (this.cellType === 'animal') {
@@ -430,36 +430,31 @@ export class OsmosisStation {
         this.fragments.forEach((frag, idx) => {
           frag.visible = true;
           const ang = (idx / 8) * Math.PI * 2;
-          const dist = 0.18 + Math.sin(time * 3 + idx) * 0.04;
-          frag.position.set(Math.cos(ang) * dist, Math.sin(time * 2 + idx) * 0.03, Math.sin(ang) * dist);
-          frag.rotation.x += 0.05;
+          const dist = 0.20;
+          frag.position.set(Math.cos(ang) * dist, 0, Math.sin(ang) * dist);
         });
       } else {
         this.animalCellMesh.visible = true;
         this.fragments.forEach(f => (f.visible = false));
         const curScale = 1.0 + (targetScale - 1.0) * this.cellProgress;
-        this.animalCellMesh.scale.lerp(new THREE.Vector3(curScale, curScale, curScale), 0.08);
-        this.animalCellMesh.rotation.y += 0.01;
+        this.animalCellMesh.scale.set(curScale, curScale, curScale);
       }
     } else {
       const targetScale = tData.plantCell.scale;
       const curScale = 1.0 + (targetScale - 1.0) * this.cellProgress;
-      this.plantProtoMesh.scale.lerp(new THREE.Vector3(curScale, curScale, curScale), 0.08);
-      this.vacuoleMesh.scale.lerp(new THREE.Vector3(curScale * 1.2, curScale * 1.2, curScale * 1.2), 0.08);
-      this.plantCellGroup.rotation.y += 0.008;
+      this.plantProtoMesh.scale.set(curScale, curScale, curScale);
+      this.vacuoleMesh.scale.set(curScale * 1.2, curScale * 1.2, curScale * 1.2);
     }
 
-    // Aquaporin particle flow
+    // Gentle Aquaporin particle flow
     const flowDirection = this.activeTonicity === 'hypotonic' ? -1 : this.activeTonicity === 'hypertonic' ? 1 : 0;
-    this.waterParticles.forEach((part, i) => {
-      if (flowDirection === 0) {
-        part.position.y += Math.sin(time * 4 + i) * 0.001;
-      } else {
-        part.position.y += flowDirection * 0.002;
+    if (flowDirection !== 0) {
+      this.waterParticles.forEach(part => {
+        part.position.y += flowDirection * 0.0015;
         if (part.position.y > 0.07) part.position.y = -0.07;
         if (part.position.y < -0.07) part.position.y = 0.07;
-      }
-    });
+      });
+    }
   }
 
   handleClick(intersectedObj) {

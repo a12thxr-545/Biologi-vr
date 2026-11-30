@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { sound } from './audio.js';
 
+const UP_VECTOR = new THREE.Vector3(0, 1, 0);
+
 export class VRControlsManager {
   constructor(renderer, scene, camera, cameraDolly) {
     this.renderer = renderer;
@@ -68,7 +70,7 @@ export class VRControlsManager {
       controller.addEventListener('selectend', e => this.onSelectEnd(e));
       controller.addEventListener('select', e => this.onSelect(e));
 
-      // Visual laser line
+      // Visual laser line (subtle and stable)
       const line = new THREE.Line(lineGeo, lineMat.clone());
       line.name = 'laser';
       controller.add(line);
@@ -79,10 +81,51 @@ export class VRControlsManager {
       dot.name = 'reticle';
       controller.add(dot);
 
-      // Add controllers directly into cameraDolly so they move with the player!
       this.cameraDolly.add(controller);
       this.controllers.push(controller);
+
+      // Add Oculus Touch styled controller grip model
+      const grip = this.renderer.xr.getControllerGrip(i);
+      const controllerModel = this.createControllerModel(i === 0 ? 'left' : 'right');
+      grip.add(controllerModel);
+      this.cameraDolly.add(grip);
     }
+  }
+
+  createControllerModel(hand) {
+    const group = new THREE.Group();
+
+    // Ergonomic handle
+    const handleGeo = new THREE.CylinderGeometry(0.016, 0.019, 0.12, 16);
+    handleGeo.rotateX(Math.PI / 8);
+    const handleMat = new THREE.MeshStandardMaterial({
+      color: 0x1e293b,
+      roughness: 0.5,
+      metalness: 0.2
+    });
+    const handle = new THREE.Mesh(handleGeo, handleMat);
+    handle.position.set(0, -0.03, 0.02);
+    group.add(handle);
+
+    // Oculus Touch tracking sensor ring
+    const ringGeo = new THREE.TorusGeometry(0.045, 0.006, 12, 24);
+    ringGeo.rotateX(Math.PI / 4);
+    const ringMat = new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      roughness: 0.4
+    });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.position.set(hand === 'left' ? -0.01 : 0.01, 0.02, -0.02);
+    group.add(ring);
+
+    // Small status glow dot
+    const statusGeo = new THREE.SphereGeometry(0.004, 8, 8);
+    const statusMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+    const statusDot = new THREE.Mesh(statusGeo, statusMat);
+    statusDot.position.set(0, 0.02, 0.01);
+    group.add(statusDot);
+
+    return group;
   }
 
   onSelectStart(event) {
@@ -198,8 +241,8 @@ export class VRControlsManager {
     this.forwardDir.y = 0;
     this.forwardDir.normalize();
 
-    // Get right horizontal vector
-    this.sideDir.crossVectors(this.forwardDir, new THREE.Vector3(0, 1, 0)).normalize();
+    // Get right horizontal vector without GC allocation
+    this.sideDir.crossVectors(this.forwardDir, UP_VECTOR).normalize();
 
     session.inputSources.forEach(source => {
       if (!source.gamepad) return;
@@ -207,38 +250,38 @@ export class VRControlsManager {
       const axes = source.gamepad.axes;
       if (!axes || axes.length < 2) return;
 
-      // Handle Left Hand: Smooth Walking
-      if (source.handedness === 'left' || (axes.length >= 4 && axes[2] !== 0)) {
-        const stickX = axes.length >= 4 ? axes[2] : axes[0];
-        const stickY = axes.length >= 4 ? axes[3] : axes[1];
+      // Detect stick axes across Oculus Touch / OpenXR variations
+      // axes[2]/axes[3] on WebXR standard, or axes[0]/axes[1]
+      const rawX = Math.abs(axes[2] || 0) > 0.1 ? axes[2] : (axes[0] || 0);
+      const rawY = Math.abs(axes[3] || 0) > 0.1 ? axes[3] : (axes[1] || 0);
 
-        const deadzone = 0.15;
-        if (Math.abs(stickX) > deadzone || Math.abs(stickY) > deadzone) {
-          const speed = this.moveSpeed * delta;
-          const moveZ = stickY * speed;
-          const moveX = stickX * speed;
+      // Handle Left Hand: Smooth Walking (Calm and steady, no sudden jerk)
+      if (source.handedness === 'left') {
+        const deadzone = 0.18;
+        if (Math.abs(rawX) > deadzone || Math.abs(rawY) > deadzone) {
+          const speed = (this.moveSpeed || 2.4) * delta;
+          const moveZ = rawY * speed;
+          const moveX = rawX * speed;
 
           this.cameraDolly.position.addScaledVector(this.forwardDir, -moveZ);
           this.cameraDolly.position.addScaledVector(this.sideDir, moveX);
 
-          // Constrain within lab walls
-          this.cameraDolly.position.x = Math.max(-7.0, Math.min(7.0, this.cameraDolly.position.x));
-          this.cameraDolly.position.z = Math.max(-7.0, Math.min(7.0, this.cameraDolly.position.z));
+          // Constrain within lab room walls
+          this.cameraDolly.position.x = Math.max(-6.5, Math.min(6.5, this.cameraDolly.position.x));
+          this.cameraDolly.position.z = Math.max(-6.5, Math.min(6.5, this.cameraDolly.position.z));
         }
       }
 
-      // Handle Right Hand: Snap Turn
+      // Handle Right Hand: Snap Turn (prevents VR motion sickness)
       if (source.handedness === 'right') {
-        const turnAxis = axes.length >= 4 ? axes[2] : axes[0];
-        const threshold = 0.6;
-
-        if (Math.abs(turnAxis) > threshold) {
+        const threshold = 0.55;
+        if (Math.abs(rawX) > threshold) {
           if (this.canSnapTurn) {
-            const dir = turnAxis > 0 ? -1 : 1;
+            const dir = rawX > 0 ? -1 : 1;
             this.cameraDolly.rotation.y += dir * this.snapTurnAngle;
             this.canSnapTurn = false;
           }
-        } else if (Math.abs(turnAxis) < 0.2) {
+        } else if (Math.abs(rawX) < 0.2) {
           this.canSnapTurn = true;
         }
       }

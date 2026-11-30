@@ -693,13 +693,12 @@ export class MicroscopeStation {
   }
 
   drawParamecium(ctx, w, h, mag, stain) {
-    this.parameciumTime += 0.05;
     const scale = (mag / 10);
-    const px = w * 0.5 + Math.sin(this.parameciumTime * 0.5) * 40;
-    const py = h * 0.5 + Math.cos(this.parameciumTime * 0.4) * 30;
+    const px = w * 0.5;
+    const py = h * 0.5;
     const len = 220 * scale;
     const wid = 70 * scale;
-    const ang = Math.sin(this.parameciumTime * 0.3) * 0.4;
+    const ang = -0.15;
 
     ctx.save();
     ctx.translate(px, py);
@@ -711,10 +710,9 @@ export class MicroscopeStation {
       const ca = (c / 60) * Math.PI * 2;
       const cdx = (Math.cos(ca) * len) / 2;
       const cdy = (Math.sin(ca) * wid) / 2;
-      const wave = Math.sin(this.parameciumTime * 5 + c) * 6;
       ctx.beginPath();
       ctx.moveTo(cdx, cdy);
-      ctx.lineTo(cdx + Math.cos(ca) * (8 + wave), cdy + Math.sin(ca) * (8 + wave));
+      ctx.lineTo(cdx + Math.cos(ca) * 10, cdy + Math.sin(ca) * 10);
       ctx.stroke();
     }
 
@@ -740,9 +738,7 @@ export class MicroscopeStation {
   }
 
   update(time) {
-    if (this.currentSpecimen === 'paramecium' && this.lightOn) {
-      this.updateMicroscopeDisplay();
-    }
+    // Specimen display is event-driven for maximum VR 90FPS stability
   }
 
   handleClick(intersectedObj) {

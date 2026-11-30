@@ -53,14 +53,38 @@ class BioVerseApp {
     this.updateCameraTransform();
     this.cameraDolly.add(this.camera);
 
-    // 3. Renderer with WebXR
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+    // 3. Renderer with WebXR (High-Performance 90FPS VR Pipeline)
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: false,
+      powerPreference: 'high-performance'
+    });
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+    // Fast static shadows (zero dynamic shadow recalculation overhead during VR)
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
+
     this.renderer.xr.enabled = true;
     document.body.appendChild(this.renderer.domElement);
+
+    // WebXR VR Session Lifecycle Listeners
+    this.renderer.xr.addEventListener('sessionstart', () => {
+      // Use 1.0 pixel ratio in VR to avoid heavy GPU supersampling
+      this.renderer.setPixelRatio(1.0);
+      this.isLookingThroughEyepiece = false;
+      this.cameraAnimation = null;
+      document.getElementById('crosshair')?.classList.add('hidden');
+      document.getElementById('action-tooltip')?.classList.add('hidden');
+    });
+
+    this.renderer.xr.addEventListener('sessionend', () => {
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      document.getElementById('crosshair')?.classList.remove('hidden');
+    });
 
     // 4. VR Button
     const vrBtn = VRButton.createButton(this.renderer);
@@ -72,6 +96,9 @@ class BioVerseApp {
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(window.innerWidth, window.innerHeight);
+      if (!this.renderer.xr.isPresenting) {
+        this.renderer.shadowMap.needsUpdate = true;
+      }
     });
   }
 
@@ -795,47 +822,63 @@ class BioVerseApp {
   }
 
   animate(timeMs) {
+    // Initial static shadow bake
+    setTimeout(() => {
+      if (this.renderer && this.renderer.shadowMap) {
+        this.renderer.shadowMap.needsUpdate = true;
+      }
+    }, 250);
+
+    let lastRaycastCheck = 0;
+
     this.renderer.setAnimationLoop(() => {
       const time = performance.now() * 0.001;
-      const delta = Math.max(0.001, Math.min(0.1, time - this.lastTime));
+      const delta = Math.max(0.001, Math.min(0.05, time - this.lastTime));
       this.lastTime = time;
 
-      // 0. Smooth Camera Eyepiece Lean-in / Stand-up Animation
-      if (this.cameraAnimation) {
-        this.cameraAnimation.progress += delta / this.cameraAnimation.duration;
-        const p = Math.min(1.0, this.cameraAnimation.progress);
-        const ease = p * p * (3 - 2 * p); // Cubic Hermite smoothstep
+      const isVR = this.renderer.xr.isPresenting;
 
-        this.camera.position.lerpVectors(this.cameraAnimation.startPos, this.cameraAnimation.targetPos, ease);
-        this.pitch = THREE.MathUtils.lerp(this.cameraAnimation.startPitch, this.cameraAnimation.targetPitch, ease);
-        this.yaw = THREE.MathUtils.lerp(this.cameraAnimation.startYaw, this.cameraAnimation.targetYaw, ease);
-        this.camera.rotation.y = this.yaw;
-        this.camera.rotation.x = this.pitch;
-        this.camera.rotation.z = 0;
+      if (!isVR) {
+        // Desktop Camera Eyepiece Lean-in / Stand-up Animation
+        if (this.cameraAnimation) {
+          this.cameraAnimation.progress += delta / this.cameraAnimation.duration;
+          const p = Math.min(1.0, this.cameraAnimation.progress);
+          const ease = p * p * (3 - 2 * p);
 
-        if (p >= 1.0) {
-          this.cameraAnimation = null;
+          this.camera.position.lerpVectors(this.cameraAnimation.startPos, this.cameraAnimation.targetPos, ease);
+          this.pitch = THREE.MathUtils.lerp(this.cameraAnimation.startPitch, this.cameraAnimation.targetPitch, ease);
+          this.yaw = THREE.MathUtils.lerp(this.cameraAnimation.startYaw, this.cameraAnimation.targetYaw, ease);
+          this.camera.rotation.y = this.yaw;
+          this.camera.rotation.x = this.pitch;
+          this.camera.rotation.z = 0;
+
+          if (p >= 1.0) {
+            this.cameraAnimation = null;
+          }
         }
+
+        // Desktop Walking
+        this.updateDesktopWalking(delta);
+
+        // Throttled Desktop Crosshair Raycast (20 FPS instead of 90 FPS to preserve CPU)
+        if (time - lastRaycastCheck > 0.05) {
+          this.updateCrosshairRaycast();
+          lastRaycastCheck = time;
+        }
+      } else {
+        // VR Mode: Oculus Rift 6DoF locomotion and controller interaction
+        this.vrControls.update(delta, this.interactiveObjects, this.classroomScene?.floor);
       }
 
-      // 1. Desktop Human Locomotion & Walking
-      this.updateDesktopWalking(delta);
-
-      // 2. Crosshair Raycast Context Prompt
-      this.updateCrosshairRaycast();
-
-      // 3. VR Locomotion (Thumbstick walk + snap turn)
-      this.vrControls.update(delta, this.interactiveObjects, this.classroomScene?.floor);
-
-      // 4. Update Classroom & Stations
+      // Update Classroom & Stations
       this.classroomScene.update(time);
       this.microStation.update(time);
       this.osmosisStation.update(time);
       this.photoStation.update(time);
       this.bloodStation.update(time);
 
-      // Mirror live specimen projection into eyepiece view canvas
-      if (this.isLookingThroughEyepiece) {
+      // Mirror live specimen projection into eyepiece view canvas (desktop only)
+      if (!isVR && this.isLookingThroughEyepiece) {
         this.updateEyepieceHUD();
         const oCanvas = document.getElementById('eyepiece-canvas');
         if (oCanvas && this.microStation.displayCanvas) {

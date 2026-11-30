@@ -620,30 +620,39 @@ export class ClassroomScene {
   }
 
   setupLighting() {
-    // Warm daylight ambient
-    const ambient = new THREE.AmbientLight(0xfffbeb, 0.9);
-    this.group.add(ambient);
+    // 1. Natural classroom hemisphere light (sky light + floor bounce)
+    const hemiLight = new THREE.HemisphereLight(0xfffbeb, 0x334155, 0.85);
+    this.group.add(hemiLight);
 
-    // Sunlight through the left windows
-    const sunLight = new THREE.DirectionalLight(0xfff7ed, 1.4);
+    // 2. Sunlight through the left windows (optimized static shadow caster)
+    const sunLight = new THREE.DirectionalLight(0xfff7ed, 1.2);
     sunLight.position.set(-10, 7, 3);
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.width = 1024;
     sunLight.shadow.mapSize.height = 1024;
+    sunLight.shadow.camera.near = 1;
+    sunLight.shadow.camera.far = 25;
+    sunLight.shadow.camera.left = -8;
+    sunLight.shadow.camera.right = 8;
+    sunLight.shadow.camera.top = 8;
+    sunLight.shadow.camera.bottom = -8;
+    sunLight.shadow.bias = -0.0005;
     this.group.add(sunLight);
 
-    // Fluorescent ceiling fixtures
+    // 3. Fluorescent ceiling light fixtures (clean emissive glowing bars, zero point-light stutter)
+    const fixtureMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     [-3, 0, 3].forEach(x => {
       [-2, 2, 5].forEach(z => {
-        const fix = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.05, 0.3), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+        const fix = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.05, 0.3), fixtureMat);
         fix.position.set(x, 3.78, z);
         this.group.add(fix);
-
-        const pl = new THREE.PointLight(0xffffff, 0.35, 6);
-        pl.position.set(x, 3.5, z);
-        this.group.add(pl);
       });
     });
+
+    // 4. Soft central classroom fill light
+    const centerFill = new THREE.PointLight(0xfff8ee, 0.45, 14, 1.2);
+    centerFill.position.set(0, 3.5, 0);
+    this.group.add(centerFill);
   }
 
   update(time) {

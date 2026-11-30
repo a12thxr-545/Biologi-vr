@@ -442,7 +442,6 @@ export class PhotosynthesisStation {
   update(time) {
     const rate = this.getCurrentRate();
     if (rate > 0) {
-      // Spawn bubbles based on rate (bubbles/min -> per sec)
       const interval = 60 / rate;
       this.bubbleTimer += 0.016;
 
@@ -451,26 +450,23 @@ export class PhotosynthesisStation {
         this.spawnBubble();
         this.totalBubblesCount++;
         this.accumulatedGas = Math.min(2.5, this.accumulatedGas + 0.01);
-        if (Math.random() < 0.3) sound.playBubble();
-        this.updateMonitor();
+        if (Math.random() < 0.2) sound.playBubble();
+        // Update gas pocket height smoothly without re-rendering canvas every bubble
+        const gasScale = 0.5 + (this.accumulatedGas / 2.5) * 1.5;
+        this.gasPocket.scale.set(1, gasScale, 1);
       }
     }
 
-    // Animate active bubbles
-    this.bubbles.forEach(b => {
+    // Steady, calm bubble rise (no jitter/wobble for VR stability)
+    for (let i = 0; i < this.bubbles.length; i++) {
+      const b = this.bubbles[i];
       if (b.visible) {
-        b.position.y += 0.003;
-        b.position.x += Math.sin(time * 10 + b.id) * 0.0003;
-        // Reach top of test tube -> pop
+        b.position.y += 0.0022;
         if (b.position.y > 0.36) {
           b.visible = false;
         }
       }
-    });
-
-    // Gas pocket height reflects accumulated O2
-    const gasScale = 0.5 + (this.accumulatedGas / 2.5) * 1.5;
-    this.gasPocket.scale.set(1, gasScale, 1);
+    }
   }
 
   spawnBubble() {
