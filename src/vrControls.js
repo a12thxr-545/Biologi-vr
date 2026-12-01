@@ -23,9 +23,82 @@ export class VRControlsManager {
     this.snapTurnAngle = Math.PI / 4; // 45 degrees
     this.canSnapTurn = true;
 
-    // Floor Teleport Reticle
+    // Floor Teleport Reticle (only active while squeezing Grip)
     this.initTeleportReticle();
+    // 3D Floating Hover Tooltip for VR Equipment
+    this.initHoverTooltip();
     this.initVRControllers();
+  }
+
+  initHoverTooltip() {
+    this.tooltipCanvas = document.createElement('canvas');
+    this.tooltipCanvas.width = 640;
+    this.tooltipCanvas.height = 110;
+    this.tooltipCtx = this.tooltipCanvas.getContext('2d');
+    this.tooltipTex = new THREE.CanvasTexture(this.tooltipCanvas);
+    this.lastTooltipText = '';
+
+    const mat = new THREE.MeshBasicMaterial({
+      map: this.tooltipTex,
+      transparent: true,
+      depthTest: false,
+      side: THREE.DoubleSide
+    });
+    this.hoverTooltipMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.115), mat);
+    this.hoverTooltipMesh.visible = false;
+    this.hoverTooltipMesh.renderOrder = 999;
+    this.scene.add(this.hoverTooltipMesh);
+    this.cameraWorldPos = new THREE.Vector3();
+  }
+
+  updateHoverTooltip(text, worldHitPoint) {
+    if (!text) {
+      this.hoverTooltipMesh.visible = false;
+      return;
+    }
+
+    if (this.lastTooltipText !== text) {
+      this.lastTooltipText = text;
+      const ctx = this.tooltipCtx;
+      const w = this.tooltipCanvas.width;
+      const h = this.tooltipCanvas.height;
+
+      ctx.clearRect(0, 0, w, h);
+
+      // Pill background
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+      if (typeof ctx.roundRect === 'function') {
+        ctx.beginPath();
+        ctx.roundRect(8, 8, w - 16, h - 16, 20);
+        ctx.fill();
+        ctx.strokeStyle = '#00ffcc';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+      } else {
+        ctx.fillRect(8, 8, w - 16, h - 16);
+        ctx.strokeStyle = '#00ffcc';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(8, 8, w - 16, h - 16);
+      }
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 24px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, w / 2, h * 0.38, w - 48);
+
+      ctx.fillStyle = '#00ffcc';
+      ctx.font = 'bold 18px sans-serif';
+      ctx.fillText('🎯 กดปุ่ม Trigger เพื่อใช้งานอุปกรณ์นี้', w / 2, h * 0.72);
+
+      this.tooltipTex.needsUpdate = true;
+    }
+
+    this.hoverTooltipMesh.position.copy(worldHitPoint);
+    this.hoverTooltipMesh.position.y += 0.14;
+    this.camera.getWorldPosition(this.cameraWorldPos);
+    this.hoverTooltipMesh.lookAt(this.cameraWorldPos);
+    this.hoverTooltipMesh.visible = true;
   }
 
   initTeleportReticle() {
@@ -65,10 +138,31 @@ export class VRControlsManager {
 
     for (let i = 0; i < 2; i++) {
       const controller = this.renderer.xr.getController(i);
+      controller.userData.isSqueezing = false;
+      controller.userData.hoveredObject = null;
+      controller.userData.floorHitPoint = null;
+      controller.userData.inputSource = null;
 
+      controller.addEventListener('connected', e => {
+        controller.userData.inputSource = e.data;
+        controller.userData.handedness = e.data?.handedness || (i === 0 ? 'left' : 'right');
+      });
+      controller.addEventListener('disconnected', () => {
+        controller.userData.inputSource = null;
+        controller.userData.hoveredObject = null;
+        controller.userData.floorHitPoint = null;
+        controller.userData.isSqueezing = false;
+      });
+
+      // Trigger (select) = ONLY press/activate equipment in the room
       controller.addEventListener('selectstart', e => this.onSelectStart(e));
       controller.addEventListener('selectend', e => this.onSelectEnd(e));
       controller.addEventListener('select', e => this.onSelect(e));
+
+      // Grip (squeeze) = Optional floor teleportation
+      controller.addEventListener('squeezestart', e => this.onSqueezeStart(e));
+      controller.addEventListener('squeezeend', e => this.onSqueezeEnd(e));
+      controller.addEventListener('squeeze', e => this.onSqueeze(e));
 
       // Visual laser line (subtle and stable)
       const line = new THREE.Line(lineGeo, lineMat.clone());
@@ -128,6 +222,36 @@ export class VRControlsManager {
     return group;
   }
 
+  findInteractiveAncestor(obj) {
+    let check = obj;
+    while (check) {
+      if (check.visible === false) return null;
+      check = check.parent;
+    }
+    while (obj && !obj.userData?.name) {
+      obj = obj.parent;
+    }
+    return obj;
+  }
+
+  triggerHaptic(controller, strength = 0.4, durationMs = 50) {
+    try {
+      const source = controller?.userData?.inputSource;
+      if (source?.gamepad?.hapticActuators?.[0]) {
+        source.gamepad.hapticActuators[0].pulse(strength, durationMs);
+        return;
+      }
+      const session = this.renderer.xr.getSession();
+      if (session && session.inputSources) {
+        session.inputSources.forEach(s => {
+          if (s.gamepad?.hapticActuators?.[0]) {
+            s.gamepad.hapticActuators[0].pulse(strength, durationMs);
+          }
+        });
+      }
+    } catch (e) {}
+  }
+
   onSelectStart(event) {
     const controller = event.target;
     const laser = controller.getObjectByName('laser');
@@ -141,57 +265,72 @@ export class VRControlsManager {
     const controller = event.target;
     const laser = controller.getObjectByName('laser');
     if (laser) {
-      laser.material.color.setHex(0x38bdf8);
-      laser.material.opacity = 0.7;
+      laser.material.color.setHex(controller.userData.hoveredObject ? 0x00ffcc : 0x38bdf8);
+      laser.material.opacity = controller.userData.hoveredObject ? 1.0 : 0.7;
     }
   }
 
+  // Trigger button = ONLY interact/use equipment in the room (never moves the player)
   onSelect(event) {
     const controller = event.target;
+    controller.updateMatrixWorld(true);
     this.tempMatrix.identity().extractRotation(controller.matrixWorld);
 
     this.raycaster.ray.origin.setFromMatrixPosition(controller.matrixWorld);
     this.raycaster.ray.direction.set(0, 0, -1).applyMatrix4(this.tempMatrix);
 
-    // If pointing at floor, teleport directly!
-    if (this.teleportReticle.visible) {
-      this.cameraDolly.position.x = this.teleportReticle.position.x;
-      this.cameraDolly.position.z = this.teleportReticle.position.z;
-      sound.playWarpTransition();
-      this.teleportReticle.visible = false;
-      return;
-    }
-
+    let activated = false;
     if (this.onSelectCallback) {
-      this.onSelectCallback(this.raycaster);
+      activated = this.onSelectCallback(this.raycaster, controller.userData.hoveredObject);
     }
 
-    // Haptic feedback
-    try {
-      const session = this.renderer.xr.getSession();
-      if (session && session.inputSources) {
-        session.inputSources.forEach(source => {
-          if (source.gamepad && source.gamepad.hapticActuators && source.gamepad.hapticActuators[0]) {
-            source.gamepad.hapticActuators[0].pulse(0.4, 50);
-          }
-        });
-      }
-    } catch (e) {}
+    if (activated) {
+      this.triggerHaptic(controller, 0.55, 55);
+    }
+  }
+
+  onSqueezeStart(event) {
+    event.target.userData.isSqueezing = true;
+  }
+
+  onSqueezeEnd(event) {
+    event.target.userData.isSqueezing = false;
+  }
+
+  // Grip (squeeze) button = Optional floor teleportation
+  onSqueeze(event) {
+    const controller = event.target;
+    if (controller.userData.floorHitPoint) {
+      const pt = controller.userData.floorHitPoint;
+      this.cameraDolly.position.x = Math.max(-6.5, Math.min(6.5, pt.x));
+      this.cameraDolly.position.z = Math.max(-6.5, Math.min(6.5, pt.z));
+      sound.playWarpTransition();
+      this.triggerHaptic(controller, 0.35, 40);
+      controller.userData.floorHitPoint = null;
+      this.teleportReticle.visible = false;
+    }
+    controller.userData.isSqueezing = false;
   }
 
   update(delta, interactiveObjects, floorMesh) {
     if (!this.renderer.xr.isPresenting) {
       this.teleportReticle.visible = false;
+      if (this.hoverTooltipMesh) this.hoverTooltipMesh.visible = false;
       return;
     }
 
-    // 1. Process VR Thumbstick Locomotion
+    // 1. Process VR Thumbstick Locomotion (Left Stick = Walk, Right Stick = Snap Turn)
     this.handleThumbstickLocomotion(delta);
 
-    // 2. Raycast Laser and Floor Teleport Target
+    // 2. Per-Controller Raycast for Equipment Highlight & Optional Grip Teleport
     let floorHitFound = false;
+    let hoveredLabelText = null;
+    let hoveredHitPoint = null;
 
     this.controllers.forEach(controller => {
+      controller.userData.hoveredObject = null;
+      controller.userData.floorHitPoint = null;
+
       this.tempMatrix.identity().extractRotation(controller.matrixWorld);
       this.raycaster.ray.origin.setFromMatrixPosition(controller.matrixWorld);
       this.raycaster.ray.direction.set(0, 0, -1).applyMatrix4(this.tempMatrix);
@@ -199,36 +338,68 @@ export class VRControlsManager {
       const laser = controller.getObjectByName('laser');
       const reticle = controller.getObjectByName('reticle');
 
-      // Check interactive equipment first
+      // Check interactive equipment first (priority for Trigger)
       const itemHits = this.raycaster.intersectObjects(interactiveObjects, true);
-      if (itemHits.length > 0) {
-        const dist = itemHits[0].distance;
-        if (laser) laser.scale.z = dist / 4;
-        if (reticle) reticle.position.z = -dist + 0.01;
+      let validItemHit = null;
+      let validItemObj = null;
+      for (const hit of itemHits) {
+        if (hit.distance > 10.0) break;
+        const obj = this.findInteractiveAncestor(hit.object);
+        if (obj) {
+          validItemHit = hit;
+          validItemObj = obj;
+          break;
+        }
+      }
+
+      if (validItemHit && validItemObj) {
+        controller.userData.hoveredObject = validItemObj;
+        hoveredLabelText = validItemObj.userData.name;
+        hoveredHitPoint = validItemHit.point;
+
+        if (laser) {
+          laser.scale.z = validItemHit.distance / 4;
+          laser.material.color.setHex(0x00ffcc);
+          laser.material.opacity = 1.0;
+        }
+        if (reticle) reticle.position.z = -validItemHit.distance + 0.01;
         return;
       }
 
-      // Check floor for teleportation
-      if (floorMesh) {
+      // Check floor for teleportation ONLY while holding Grip (squeeze)
+      if (controller.userData.isSqueezing && floorMesh) {
         const floorHits = this.raycaster.intersectObject(floorMesh, false);
         if (floorHits.length > 0 && floorHits[0].distance < 12) {
           const hit = floorHits[0];
+          controller.userData.floorHitPoint = hit.point.clone();
           this.teleportReticle.position.set(hit.point.x, hit.point.y + 0.01, hit.point.z);
           this.teleportReticle.visible = true;
           floorHitFound = true;
 
-          if (laser) laser.scale.z = hit.distance / 4;
+          if (laser) {
+            laser.scale.z = hit.distance / 4;
+            laser.material.color.setHex(0x38bdf8);
+            laser.material.opacity = 0.85;
+          }
           if (reticle) reticle.position.z = -hit.distance + 0.01;
           return;
         }
       }
 
-      if (laser) laser.scale.z = 1.0;
+      if (laser) {
+        laser.scale.z = 1.0;
+        laser.material.color.setHex(0x38bdf8);
+        laser.material.opacity = 0.65;
+      }
       if (reticle) reticle.position.z = -3.99;
     });
 
     if (!floorHitFound) {
       this.teleportReticle.visible = false;
+    }
+
+    if (this.hoverTooltipMesh) {
+      this.updateHoverTooltip(hoveredLabelText, hoveredHitPoint);
     }
   }
 

@@ -83,6 +83,7 @@ class BioVerseApp {
 
     this.renderer.xr.addEventListener('sessionend', () => {
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      this.microStation?.toggleVROcularScreen(false);
       document.getElementById('crosshair')?.classList.remove('hidden');
     });
 
@@ -138,7 +139,7 @@ class BioVerseApp {
   initControls() {
     // WebXR Controllers with locomotion and cameraDolly
     this.vrControls = new VRControlsManager(this.renderer, this.scene, this.camera, this.cameraDolly);
-    this.vrControls.onSelectCallback = raycaster => this.handleRaycastSelect(raycaster);
+    this.vrControls.onSelectCallback = (raycaster, fallbackObj) => this.handleRaycastSelect(raycaster, fallbackObj);
 
     // Keyboard Walking Controls (W, A, S, D, Arrow keys, Shift)
     window.addEventListener('keydown', e => this.handleKeyEvent(e, true));
@@ -246,24 +247,37 @@ class BioVerseApp {
   }
 
   findInteractiveAncestor(obj) {
+    let check = obj;
+    while (check) {
+      if (check.visible === false) return null;
+      check = check.parent;
+    }
     while (obj && !obj.userData?.name) {
       obj = obj.parent;
     }
     return obj;
   }
 
-  handleRaycastSelect(raycaster) {
+  handleRaycastSelect(raycaster, fallbackObj = null) {
     sound.ensureContext();
     const hits = raycaster.intersectObjects(this.interactiveObjects, true);
-    if (hits.length === 0) return;
 
     for (const hit of hits) {
-      const obj = this.findInteractiveAncestor(hit.object);
-      if (obj) {
-        this.activateInteractiveObject(obj);
-        return;
+      if (hit.distance <= 10.0) {
+        const obj = this.findInteractiveAncestor(hit.object);
+        if (obj) {
+          this.activateInteractiveObject(obj);
+          return true;
+        }
       }
     }
+
+    if (fallbackObj) {
+      this.activateInteractiveObject(fallbackObj);
+      return true;
+    }
+
+    return false;
   }
 
   activateInteractiveObject(obj) {
@@ -289,6 +303,8 @@ class BioVerseApp {
     if (data.isSlidePick) labQuest.completeTask('slide');
     if (data.isStainBottle) labQuest.completeTask('stain');
     if (data.isPowerSwitch && this.microStation.lightOn) labQuest.completeTask('light');
+    if (data.isKnob && Math.abs(this.microStation.focusValue - 50) < 3) labQuest.completeTask('focus');
+    if (data.isNosepiece && this.microStation.currentObjective >= 40) labQuest.completeTask('magnify');
 
     if (microRes === 'toggle_eyepiece') {
       this.toggleEyepieceView();
@@ -313,6 +329,22 @@ class BioVerseApp {
   }
 
   toggleEyepieceView(forceState) {
+    // In VR mode, toggle the 3D holographic ocular viewer right above the microscope
+    if (this.renderer.xr.isPresenting) {
+      sound.playClick();
+      const shown = this.microStation.toggleVROcularScreen(forceState);
+      if (shown) {
+        labQuest.completeTask('eyepiece');
+        if (Math.abs(this.microStation.focusValue - 50) < 3) {
+          labQuest.completeTask('focus');
+        }
+        if (this.microStation.currentObjective >= 40) {
+          labQuest.completeTask('magnify');
+        }
+      }
+      return;
+    }
+
     const targetState = forceState !== undefined ? forceState : !this.isLookingThroughEyepiece;
     this.isLookingThroughEyepiece = targetState;
 

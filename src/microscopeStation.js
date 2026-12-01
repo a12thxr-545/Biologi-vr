@@ -29,6 +29,7 @@ export class MicroscopeStation {
     this.initSlideStation();
     this.initStainBottles();
     this.initLabNotebookOnDesk();
+    this.initVROcularScreen();
     this.updateMicroscopeDisplay();
   }
 
@@ -732,9 +733,84 @@ export class MicroscopeStation {
     ctx.restore();
   }
 
+  initVROcularScreen() {
+    this.vrOcularGroup = new THREE.Group();
+    this.vrOcularGroup.position.set(0, 1.05, -0.32);
+    this.vrOcularGroup.visible = false;
+
+    // Backing panel
+    const panel = new THREE.Mesh(
+      new THREE.BoxGeometry(0.92, 0.96, 0.025),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4 })
+    );
+    this.vrOcularGroup.add(panel);
+
+    // Header info canvas
+    this.vrHeaderCanvas = document.createElement('canvas');
+    this.vrHeaderCanvas.width = 768;
+    this.vrHeaderCanvas.height = 128;
+    this.vrHeaderCtx = this.vrHeaderCanvas.getContext('2d');
+    this.vrHeaderTex = new THREE.CanvasTexture(this.vrHeaderCanvas);
+
+    const headerPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.86, 0.14),
+      new THREE.MeshBasicMaterial({ map: this.vrHeaderTex })
+    );
+    headerPlane.position.set(0, 0.39, 0.015);
+    this.vrOcularGroup.add(headerPlane);
+
+    // Live circular ocular feed
+    const lensScreen = new THREE.Mesh(
+      new THREE.CircleGeometry(0.35, 48),
+      new THREE.MeshBasicMaterial({ map: this.displayTexture })
+    );
+    lensScreen.position.set(0, -0.05, 0.016);
+    lensScreen.userData = { isEyepiece: true, name: 'จอภาพกล้องจุลทรรศน์ VR (กด Trigger เพื่อปิด/เปิด)' };
+    this.interactiveObjects.push(lensScreen);
+    this.vrOcularGroup.add(lensScreen);
+
+    this.group.add(this.vrOcularGroup);
+  }
+
+  toggleVROcularScreen(forceState) {
+    if (!this.vrOcularGroup) return false;
+    this.vrOcularGroup.visible = forceState !== undefined ? forceState : !this.vrOcularGroup.visible;
+    if (this.vrOcularGroup.visible) {
+      this.updateVROcularHeader();
+    }
+    return this.vrOcularGroup.visible;
+  }
+
+  updateVROcularHeader() {
+    if (!this.vrHeaderCtx) return;
+    const ctx = this.vrHeaderCtx;
+    const spData = BIOLOGY_DATA.specimens[this.currentSpecimen];
+    const mag = this.currentObjective * 10;
+    const focusError = Math.abs(this.focusValue - 50);
+    const focusText = focusError < 3 ? '✓ โฟกัสคมชัด' : focusError < 8 ? '⚡ ใกล้ชัดแล้ว' : '⚠️ ภาพเบลอ (ปรับปุ่มโฟกัส)';
+
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, 768, 128);
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(4, 4, 760, 120);
+
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = 'bold 30px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(spData ? spData.nameTh : 'Microscope View', 384, 48);
+
+    ctx.fillStyle = focusError < 3 ? '#34d399' : '#fbbf24';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.fillText(`กำลังขยาย ${mag}x | ${focusText}`, 384, 96);
+
+    this.vrHeaderTex.needsUpdate = true;
+  }
+
   updateMicroscopeDisplay() {
     this.renderMicroscopicView();
     this.displayTexture.needsUpdate = true;
+    this.updateVROcularHeader();
   }
 
   update(time) {
