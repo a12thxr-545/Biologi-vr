@@ -526,9 +526,6 @@ class BioVerseApp {
     if (audioBtn) {
       audioBtn.addEventListener('click', () => {
         sound.isMuted = !sound.isMuted;
-        if (sound.isMuted && 'speechSynthesis' in window) {
-          window.speechSynthesis.cancel();
-        }
         if (audioIcon) audioIcon.textContent = sound.isMuted ? '🔇' : '🔊';
         audioBtn.style.color = sound.isMuted ? '#ef4444' : '#e2e8f0';
       });

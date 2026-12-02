@@ -286,20 +286,6 @@ export class AIAvatar {
     }
   }
 
-  speak(text) {
-    if (sound.isMuted) return;
-    try {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(text);
-        utter.lang = 'th-TH';
-        utter.rate = 1.04;
-        utter.pitch = 1.02;
-        window.speechSynthesis.speak(utter);
-      }
-    } catch (e) {}
-  }
-
   getNearestStation(playerPos) {
     if (!playerPos) return null;
     const stations = [
@@ -391,7 +377,6 @@ export class AIAvatar {
     this.talkTimer = 3.5;
     this.updateSpeechBubble('🤖 ดร.ไบโอ (AI อาจารย์ผู้ช่วย)', text);
     sound.playClick();
-    this.speak(text);
   }
 
   interact(playerPos, questManager) {
