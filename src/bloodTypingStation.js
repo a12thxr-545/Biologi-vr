@@ -89,12 +89,12 @@ export class BloodTypingStation {
       });
       const liquid = new THREE.Mesh(new THREE.CircleGeometry(0.09, 32), liqMat);
       liquid.rotation.x = -Math.PI / 2;
-      liquid.position.set(w.x, 0.014, 0);
+      liquid.position.set(w.x, 0.0155, 0);
       this.plateGroup.add(liquid);
 
       // Granular agglutination particles (speckles that appear on positive reaction)
       const speckleGroup = new THREE.Group();
-      speckleGroup.position.set(w.x, 0.015, 0);
+      speckleGroup.position.set(w.x, 0.017, 0);
       for (let s = 0; s < 30; s++) {
         const speck = new THREE.Mesh(
           new THREE.SphereGeometry(0.005, 6, 6),
@@ -264,15 +264,15 @@ export class BloodTypingStation {
 
     const screenMat = new THREE.MeshBasicMaterial({ map: this.infoTex });
     const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.5), screenMat);
-    screen.position.set(0, 0.48, -0.32);
+    screen.position.set(0, 0.48, -0.318);
     this.group.add(screen);
 
-    // Frame
+    // Frame (positioned cleanly behind screen to eliminate z-fighting)
     const frame = new THREE.Mesh(
       new THREE.BoxGeometry(1.04, 0.54, 0.04),
       new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3 })
     );
-    frame.position.set(0, 0.48, -0.34);
+    frame.position.set(0, 0.48, -0.348);
     this.group.add(frame);
 
     this.updateMonitor();

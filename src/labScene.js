@@ -208,7 +208,7 @@ export class ClassroomScene {
     const surfaceGeo = new THREE.PlaneGeometry(6.0, 1.95);
     const surfaceMat = new THREE.MeshStandardMaterial({ map: this.chalkTex, roughness: 0.8 });
     this.chalkSurface = new THREE.Mesh(surfaceGeo, surfaceMat);
-    this.chalkSurface.position.z = 0.028;
+    this.chalkSurface.position.z = 0.032;
     this.chalkSurface.userData = { isChalkboard: true, name: 'กระดานดำ (คลิกเพื่อเปลี่ยนหน้าเนื้อหา)' };
     this.interactiveObjects.push(this.chalkSurface);
     boardGroup.add(this.chalkSurface);
@@ -530,21 +530,27 @@ export class ClassroomScene {
     const shelfGroup = new THREE.Group();
     shelfGroup.position.set(7.1, 1.6, -3.5);
 
-    const shelf = new THREE.Mesh(
-      new THREE.BoxGeometry(0.65, 2.6, 2.4),
-      new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.4 })
-    );
-    shelfGroup.add(shelf);
+    const shelfMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.4 });
+    // Backboard
+    const shelfBack = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.6, 2.4), shelfMat);
+    shelfBack.position.set(0.28, 0, 0);
+    shelfGroup.add(shelfBack);
 
-    // Specimen Jars
+    // 4 Shelf Planks + Specimen Jars sitting visibly on shelves
     const jarColors = [0x10b981, 0xf59e0b, 0x06b6d4, 0xef4444];
-    [-0.7, 0, 0.7].forEach((sy, sidx) => {
+    [-0.95, -0.25, 0.45, 1.15].forEach(py => {
+      const plank = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.04, 2.4), shelfMat);
+      plank.position.set(0, py, 0);
+      shelfGroup.add(plank);
+    });
+
+    [-0.82, -0.12, 0.58].forEach((sy, sidx) => {
       for (let j = 0; j < 3; j++) {
         const jar = new THREE.Mesh(
           new THREE.CylinderGeometry(0.08, 0.08, 0.22, 16),
-          new THREE.MeshPhysicalMaterial({ color: jarColors[(sidx + j) % 4], transparent: true, opacity: 0.75, roughness: 0.1 })
+          new THREE.MeshPhysicalMaterial({ color: jarColors[(sidx + j) % 4], transparent: true, opacity: 0.78, roughness: 0.1 })
         );
-        jar.position.set(-0.15, sy, -0.6 + j * 0.6);
+        jar.position.set(-0.05, sy, -0.6 + j * 0.6);
         shelfGroup.add(jar);
       }
     });

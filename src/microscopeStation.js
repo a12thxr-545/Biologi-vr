@@ -135,7 +135,7 @@ export class MicroscopeStation {
     this.spotMat = new THREE.MeshBasicMaterial({ color: 0xa3e635, side: THREE.DoubleSide });
     this.spotMesh = new THREE.Mesh(new THREE.CircleGeometry(0.012, 16), this.spotMat);
     this.spotMesh.rotation.x = -Math.PI / 2;
-    this.spotMesh.position.set(0, 0.018, 0);
+    this.spotMesh.position.set(0, 0.019, 0);
     this.stageGroup.add(this.spotMesh);
 
     this.microGroup.add(this.stageGroup);
@@ -793,7 +793,7 @@ export class MicroscopeStation {
       new THREE.RingGeometry(0.45, 0.51, 48),
       new THREE.MeshBasicMaterial({ color: 0x0ea5e9, side: THREE.DoubleSide })
     );
-    outerRing.position.set(0, 0.05, panelZ - 0.002);
+    outerRing.position.set(0, 0.05, panelZ - 0.006);
     this.vrOcularCockpit.add(outerRing);
 
     // 3. Live Illuminated Specimen Lens (Main View)
