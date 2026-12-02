@@ -438,7 +438,7 @@ export class VRControlsManager {
       // Inside VR Microscope Ocular View: sticks pan slide & adjust focus instead of walking
       if (this.onOcularStickCallback) {
         if (Math.abs(rawX) > 0.22 || Math.abs(rawY) > 0.22) {
-          this.onOcularStickCallback(source.handedness, rawX, rawY, delta);
+          this.onOcularStickCallback(source.handedness || 'left', rawX, rawY, delta);
         }
         return;
       }

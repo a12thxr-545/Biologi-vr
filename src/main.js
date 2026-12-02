@@ -182,8 +182,13 @@ class BioVerseApp {
     this.pointer = new THREE.Vector2();
 
     this.renderer.domElement.addEventListener('pointerdown', e => {
-      // Ignore if clicking on UI overlays
+      const quizOpen = !document.getElementById('quiz-modal')?.classList.contains('hidden');
+      const notebookOpen = !document.getElementById('lab-notebook-modal')?.classList.contains('hidden');
+
+      // Ignore if clicking on UI overlays or while a modal is open
       if (
+        quizOpen ||
+        notebookOpen ||
         e.target.closest('#classroom-header') ||
         e.target.closest('#quiz-modal') ||
         e.target.closest('#lab-notebook-modal') ||
@@ -321,6 +326,10 @@ class BioVerseApp {
       this.toggleEyepieceView();
       return;
     }
+    if (microRes === 'vr_snap') {
+      this.recordMicroscopeObservation();
+      return;
+    }
     if (microRes) return;
 
     // 4. Osmosis Station In-World Interactions
@@ -351,18 +360,20 @@ class BioVerseApp {
         if (Math.abs(this.microStation.focusValue - 50) < 3) labQuest.completeTask('focus');
         if (this.microStation.currentObjective >= 40) labQuest.completeTask('magnify');
 
-        // Left stick pans slide; Right stick adjusts fine focus inside the microscope (throttled for 90FPS stability)
-        let lastStickUpdate = 0;
+        // Left stick pans slide; Right stick adjusts fine focus inside the microscope (throttled per hand for 90FPS stability)
+        const lastStickUpdate = { left: 0, right: 0 };
         let lastKnobSound = 0;
         this.vrControls.onOcularStickCallback = (hand, rawX, rawY, delta) => {
           const now = performance.now();
-          if (now - lastStickUpdate < 33) return;
-          const stepDt = Math.min(0.1, (now - lastStickUpdate) * 0.001 || delta);
-          lastStickUpdate = now;
+          const handKey = hand === 'right' ? 'right' : 'left';
+          if (now - lastStickUpdate[handKey] < 33) return;
+          const prev = lastStickUpdate[handKey];
+          const stepDt = prev ? Math.min(0.1, (now - prev) * 0.001) : delta;
+          lastStickUpdate[handKey] = now;
 
-          if (hand === 'left') {
+          if (handKey === 'left') {
             this.microStation.panStage(rawX * 180 * stepDt, rawY * 180 * stepDt);
-          } else if (hand === 'right') {
+          } else {
             const allowSound = (now - lastKnobSound) > 150;
             if (allowSound) lastKnobSound = now;
             this.microStation.adjustFocus(-rawY * 22 * stepDt, !allowSound);
@@ -572,16 +583,28 @@ class BioVerseApp {
         while (this.microStation.currentObjective !== targetMag) {
           this.microStation.cycleObjective();
         }
-        document.querySelectorAll('.mag-btn').forEach(b => b.classList.toggle('active', parseInt(b.dataset.mag) === targetMag));
+        this.syncEyepieceControls();
         if (targetMag >= 40) labQuest.completeTask('magnify');
       });
     });
 
     // Focus Buttons & Slider in Ocular Dock
-    document.getElementById('focus-coarse-minus')?.addEventListener('click', () => this.microStation.adjustFocus(-10));
-    document.getElementById('focus-coarse-plus')?.addEventListener('click', () => this.microStation.adjustFocus(10));
-    document.getElementById('focus-fine-minus')?.addEventListener('click', () => this.microStation.adjustFocus(-2));
-    document.getElementById('focus-fine-plus')?.addEventListener('click', () => this.microStation.adjustFocus(2));
+    document.getElementById('focus-coarse-minus')?.addEventListener('click', () => {
+      this.microStation.adjustFocus(-10);
+      this.syncEyepieceControls();
+    });
+    document.getElementById('focus-coarse-plus')?.addEventListener('click', () => {
+      this.microStation.adjustFocus(10);
+      this.syncEyepieceControls();
+    });
+    document.getElementById('focus-fine-minus')?.addEventListener('click', () => {
+      this.microStation.adjustFocus(-2);
+      this.syncEyepieceControls();
+    });
+    document.getElementById('focus-fine-plus')?.addEventListener('click', () => {
+      this.microStation.adjustFocus(2);
+      this.syncEyepieceControls();
+    });
 
     const eyeFocusSlider = document.getElementById('eye-focus-slider');
     if (eyeFocusSlider) {
@@ -613,25 +636,36 @@ class BioVerseApp {
     const snapBtn = document.getElementById('ocular-snap-btn');
     if (snapBtn) {
       snapBtn.addEventListener('click', () => {
-        const dataUrl = this.microStation.displayCanvas.toDataURL('image/png');
-        const spData = BIOLOGY_DATA.specimens[this.microStation.currentSpecimen];
-
-        this.recordedObservations.push({
-          specimenId: this.microStation.currentSpecimen,
-          specimenName: spData.nameTh,
-          mag: this.microStation.currentObjective * 10,
-          stain: this.microStation.currentStain,
-          dataUrl: dataUrl,
-          timestamp: new Date().toLocaleTimeString('th-TH')
-        });
-
-        sound.playAtpSparkle();
-        labQuest.completeTask('record');
-
+        this.recordMicroscopeObservation();
         snapBtn.textContent = '✓ บันทึกภาพแล้ว!';
         setTimeout(() => { snapBtn.textContent = '📸 บันทึกภาพลงสมุด'; }, 1500);
       });
     }
+  }
+
+  syncEyepieceControls() {
+    const slider = document.getElementById('eye-focus-slider');
+    if (slider) slider.value = this.microStation.focusValue;
+    document.querySelectorAll('.mag-btn').forEach(b => {
+      b.classList.toggle('active', parseInt(b.dataset.mag, 10) === this.microStation.currentObjective);
+    });
+  }
+
+  recordMicroscopeObservation() {
+    const dataUrl = this.microStation.displayCanvas.toDataURL('image/png');
+    const spData = BIOLOGY_DATA.specimens[this.microStation.currentSpecimen];
+
+    this.recordedObservations.push({
+      specimenId: this.microStation.currentSpecimen,
+      specimenName: spData ? spData.nameTh : this.microStation.currentSpecimen,
+      mag: this.microStation.currentObjective * 10,
+      stain: this.microStation.currentStain,
+      dataUrl: dataUrl,
+      timestamp: new Date().toLocaleTimeString('th-TH')
+    });
+
+    sound.playAtpSparkle();
+    labQuest.completeTask('record');
   }
 
   initLabNotebookUI() {
@@ -641,6 +675,7 @@ class BioVerseApp {
 
     openBtns.forEach(btn => {
       btn?.addEventListener('click', () => {
+        if (document.pointerLockElement) document.exitPointerLock();
         this.renderLabNotebook();
         modal?.classList.remove('hidden');
       });
@@ -697,6 +732,7 @@ class BioVerseApp {
 
     if (quizBtn && quizModal) {
       quizBtn.addEventListener('click', () => {
+        if (document.pointerLockElement) document.exitPointerLock();
         quizModal.classList.remove('hidden');
         this.renderQuizQuestion(0, 0);
       });
@@ -777,6 +813,20 @@ class BioVerseApp {
 
     const code = event.code;
 
+    // Close open modals first on Escape
+    if (isKeyDown && code === 'Escape') {
+      const notebookModal = document.getElementById('lab-notebook-modal');
+      const quizModal = document.getElementById('quiz-modal');
+      if (notebookModal && !notebookModal.classList.contains('hidden')) {
+        notebookModal.classList.add('hidden');
+        return;
+      }
+      if (quizModal && !quizModal.classList.contains('hidden')) {
+        quizModal.classList.add('hidden');
+        return;
+      }
+    }
+
     // Eyepiece Navigation while looking through the microscope
     if (this.isLookingThroughEyepiece) {
       if (!isKeyDown) return;
@@ -784,8 +834,16 @@ class BioVerseApp {
       if (code === 'KeyD' || code === 'ArrowRight') { this.microStation.panStage(20, 0); return; }
       if (code === 'KeyW' || code === 'ArrowUp') { this.microStation.panStage(0, -20); return; }
       if (code === 'KeyS' || code === 'ArrowDown') { this.microStation.panStage(0, 20); return; }
-      if (code === 'BracketLeft' || code === 'Minus') { this.microStation.adjustFocus(-3); return; }
-      if (code === 'BracketRight' || code === 'Equal') { this.microStation.adjustFocus(3); return; }
+      if (code === 'BracketLeft' || code === 'Minus') {
+        this.microStation.adjustFocus(-3);
+        this.syncEyepieceControls();
+        return;
+      }
+      if (code === 'BracketRight' || code === 'Equal') {
+        this.microStation.adjustFocus(3);
+        this.syncEyepieceControls();
+        return;
+      }
       if (code === 'Escape') { this.toggleEyepieceView(false); return; }
       return;
     }
@@ -958,8 +1016,8 @@ class BioVerseApp {
       // Update Classroom & Stations
       this.classroomScene.update(time);
       this.microStation.update(time);
-      this.osmosisStation.update(time);
-      this.photoStation.update(time);
+      this.osmosisStation.update(time, delta);
+      this.photoStation.update(time, delta);
       this.bloodStation.update(time);
 
       // Mirror live specimen projection into eyepiece view canvas (desktop only)

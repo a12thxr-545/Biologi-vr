@@ -841,29 +841,33 @@ export class MicroscopeStation {
       name: 'เปิด/ปิด ไฟกล้องจุลทรรศน์'
     });
 
-    // 6. Row 2: Focus Controls & Exit Button
+    // 6. Row 2: Focus Controls, Snap Photo & Exit Button
     const r2Y = -0.62;
-    this.createVRButtonMesh('โฟกัส -10', -0.52, r2Y, panelZ, 0.21, 0.085, '#1e293b', '#64748b', {
+    this.createVRButtonMesh('โฟกัส -10', -0.58, r2Y, panelZ, 0.18, 0.085, '#1e293b', '#64748b', {
       vrOcularAction: 'focus',
       delta: -10,
       name: 'ปรับโฟกัสหยาบ (-10)'
     });
-    this.createVRButtonMesh('โฟกัส -2', -0.29, r2Y, panelZ, 0.21, 0.085, '#1e293b', '#94a3b8', {
+    this.createVRButtonMesh('โฟกัส -2', -0.38, r2Y, panelZ, 0.18, 0.085, '#1e293b', '#94a3b8', {
       vrOcularAction: 'focus',
       delta: -2,
       name: 'ปรับโฟกัสละเอียด (-2)'
     });
-    this.createVRButtonMesh('โฟกัส +2', -0.06, r2Y, panelZ, 0.21, 0.085, '#1e293b', '#94a3b8', {
+    this.createVRButtonMesh('โฟกัส +2', -0.18, r2Y, panelZ, 0.18, 0.085, '#1e293b', '#94a3b8', {
       vrOcularAction: 'focus',
       delta: 2,
       name: 'ปรับโฟกัสละเอียด (+2)'
     });
-    this.createVRButtonMesh('โฟกัส +10', 0.17, r2Y, panelZ, 0.21, 0.085, '#1e293b', '#64748b', {
+    this.createVRButtonMesh('โฟกัส +10', 0.02, r2Y, panelZ, 0.18, 0.085, '#1e293b', '#64748b', {
       vrOcularAction: 'focus',
       delta: 10,
       name: 'ปรับโฟกัสหยาบ (+10)'
     });
-    this.createVRButtonMesh('⬅️ ออกจากกล้อง', 0.48, r2Y, panelZ, 0.32, 0.095, '#991b1b', '#ef4444', {
+    this.createVRButtonMesh('📸 บันทึกภาพ', 0.25, r2Y, panelZ, 0.23, 0.09, '#14532d', '#22c55e', {
+      vrOcularAction: 'snap_photo',
+      name: 'บันทึกภาพเซลล์ลงสมุดแล็บ'
+    });
+    this.createVRButtonMesh('⬅️ ออกจากกล้อง', 0.54, r2Y, panelZ, 0.29, 0.095, '#991b1b', '#ef4444', {
       vrOcularAction: 'exit_vr_ocular',
       name: 'ออกจากกล้องจุลทรรศน์ กลับสู่ห้องเรียน'
     });
@@ -879,8 +883,10 @@ export class MicroscopeStation {
     camera.getWorldDirection(worldDir);
 
     this.vrOcularCockpit.position.copy(worldPos);
-    const yaw = Math.atan2(-worldDir.x, -worldDir.z);
-    this.vrOcularCockpit.rotation.set(0, yaw, 0);
+    if (Math.hypot(worldDir.x, worldDir.z) > 0.01) {
+      const yaw = Math.atan2(-worldDir.x, -worldDir.z);
+      this.vrOcularCockpit.rotation.set(0, yaw, 0);
+    }
 
     this.vrOcularMode = true;
     this.vrOcularCockpit.visible = true;
@@ -964,6 +970,9 @@ export class MicroscopeStation {
       if (data.vrOcularAction === 'focus') {
         this.adjustFocus(data.delta || 0);
         return 'vr_focus';
+      }
+      if (data.vrOcularAction === 'snap_photo') {
+        return 'vr_snap';
       }
     }
     if (data.isEyepiece) {

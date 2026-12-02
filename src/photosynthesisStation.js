@@ -370,9 +370,13 @@ export class PhotosynthesisStation {
     // Consume gas and reset
     this.accumulatedGas = 0.1;
 
-    setTimeout(() => {
+    if (this.splintTimeout) {
+      clearTimeout(this.splintTimeout);
+    }
+    this.splintTimeout = setTimeout(() => {
       this.flame.visible = false;
       this.emberMat.color.setHex(0xff3b30);
+      this.splintTimeout = null;
       this.updateMonitor();
     }, 1800);
 
@@ -439,11 +443,11 @@ export class PhotosynthesisStation {
     this.infoTex.needsUpdate = true;
   }
 
-  update(time) {
+  update(time, delta = 0.016) {
     const rate = this.getCurrentRate();
     if (rate > 0) {
       const interval = 60 / rate;
-      this.bubbleTimer += 0.016;
+      this.bubbleTimer += delta;
 
       if (this.bubbleTimer >= interval) {
         this.bubbleTimer = 0;
@@ -451,17 +455,23 @@ export class PhotosynthesisStation {
         this.totalBubblesCount++;
         this.accumulatedGas = Math.min(2.5, this.accumulatedGas + 0.01);
         if (Math.random() < 0.2) sound.playBubble();
-        // Update gas pocket height smoothly without re-rendering canvas every bubble
         const gasScale = 0.5 + (this.accumulatedGas / 2.5) * 1.5;
         this.gasPocket.scale.set(1, gasScale, 1);
+
+        // Refresh monitor text gently (~1 Hz) so O2 counter stays accurate without hurting FPS
+        if (!this.lastMonitorSync || time - this.lastMonitorSync >= 1.0) {
+          this.lastMonitorSync = time;
+          this.updateMonitor();
+        }
       }
     }
 
-    // Steady, calm bubble rise (no jitter/wobble for VR stability)
+    // Steady, calm bubble rise (framerate-independent for VR 80/90Hz & Desktop 60Hz)
+    const riseStep = 0.14 * delta;
     for (let i = 0; i < this.bubbles.length; i++) {
       const b = this.bubbles[i];
       if (b.visible) {
-        b.position.y += 0.0022;
+        b.position.y += riseStep;
         if (b.position.y > 0.36) {
           b.visible = false;
         }

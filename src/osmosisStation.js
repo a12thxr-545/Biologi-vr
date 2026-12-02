@@ -413,12 +413,13 @@ export class OsmosisStation {
     ctx.fillText(line, x, y);
   }
 
-  update(time) {
+  update(time, delta = 0.016) {
     const tData = BIOLOGY_DATA.tonicity[this.activeTonicity];
+    const step = delta * 60;
 
     // Smooth progressive kinetics
     if (this.cellProgress < 1.0) {
-      this.cellProgress = Math.min(1.0, this.cellProgress + 0.03);
+      this.cellProgress = Math.min(1.0, this.cellProgress + 0.03 * step);
     }
 
     if (this.cellType === 'animal') {
@@ -450,7 +451,7 @@ export class OsmosisStation {
     const flowDirection = this.activeTonicity === 'hypotonic' ? -1 : this.activeTonicity === 'hypertonic' ? 1 : 0;
     if (flowDirection !== 0) {
       this.waterParticles.forEach(part => {
-        part.position.y += flowDirection * 0.0015;
+        part.position.y += flowDirection * 0.0015 * step;
         if (part.position.y > 0.07) part.position.y = -0.07;
         if (part.position.y < -0.07) part.position.y = 0.07;
       });
