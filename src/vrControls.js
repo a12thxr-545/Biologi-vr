@@ -17,6 +17,8 @@ export class VRControlsManager {
     this.sideDir = new THREE.Vector3();
 
     this.onSelectCallback = null;
+    this.onOcularStickCallback = null;
+    this.onSqueezeExitCallback = null;
 
     // Locomotion settings
     this.moveSpeed = 2.8; // m/s
@@ -297,9 +299,16 @@ export class VRControlsManager {
     event.target.userData.isSqueezing = false;
   }
 
-  // Grip (squeeze) button = Optional floor teleportation
+  // Grip (squeeze) button = Exit microscope view if inside it, otherwise optional floor teleportation
   onSqueeze(event) {
     const controller = event.target;
+    if (this.onSqueezeExitCallback) {
+      this.onSqueezeExitCallback();
+      this.triggerHaptic(controller, 0.35, 40);
+      controller.userData.isSqueezing = false;
+      return;
+    }
+
     if (controller.userData.floorHitPoint) {
       const pt = controller.userData.floorHitPoint;
       this.cameraDolly.position.x = Math.max(-6.5, Math.min(6.5, pt.x));
@@ -425,6 +434,14 @@ export class VRControlsManager {
       // axes[2]/axes[3] on WebXR standard, or axes[0]/axes[1]
       const rawX = Math.abs(axes[2] || 0) > 0.1 ? axes[2] : (axes[0] || 0);
       const rawY = Math.abs(axes[3] || 0) > 0.1 ? axes[3] : (axes[1] || 0);
+
+      // Inside VR Microscope Ocular View: sticks pan slide & adjust focus instead of walking
+      if (this.onOcularStickCallback) {
+        if (Math.abs(rawX) > 0.22 || Math.abs(rawY) > 0.22) {
+          this.onOcularStickCallback(source.handedness, rawX, rawY, delta);
+        }
+        return;
+      }
 
       // Handle Left Hand: Smooth Walking (Calm and steady, no sudden jerk)
       if (source.handedness === 'left') {
