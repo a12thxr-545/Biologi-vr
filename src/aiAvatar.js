@@ -1,5 +1,46 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { sound } from './audio.js';
+
+/**
+ * Compatibility plugin for Sketchfab / glTF 2.0 models exported with KHR_materials_pbrSpecularGlossiness
+ * in Three.js r160+, converting diffuse/glossiness parameters to MeshStandardMaterial.
+ */
+class SpecularGlossinessPlugin {
+  constructor(parser) {
+    this.parser = parser;
+    this.name = 'KHR_materials_pbrSpecularGlossiness';
+  }
+
+  extendMaterialParams(materialIndex, materialParams) {
+    const parser = this.parser;
+    const materialDef = parser.json.materials[materialIndex];
+    if (!materialDef?.extensions?.[this.name]) {
+      return Promise.resolve();
+    }
+
+    const ext = materialDef.extensions[this.name];
+    const pending = [];
+
+    materialParams.color = new THREE.Color(1, 1, 1);
+    materialParams.opacity = 1.0;
+
+    if (Array.isArray(ext.diffuseFactor)) {
+      materialParams.color.setRGB(ext.diffuseFactor[0], ext.diffuseFactor[1], ext.diffuseFactor[2], THREE.LinearSRGBColorSpace);
+      materialParams.opacity = ext.diffuseFactor[3] ?? 1.0;
+    }
+
+    if (ext.diffuseTexture !== undefined) {
+      pending.push(parser.assignTexture(materialParams, 'map', ext.diffuseTexture, THREE.SRGBColorSpace));
+    }
+
+    const glossiness = ext.glossinessFactor !== undefined ? ext.glossinessFactor : 1.0;
+    materialParams.metalness = 0.05;
+    materialParams.roughness = Math.max(0.35, 1.0 - glossiness * 0.45);
+
+    return Promise.all(pending);
+  }
+}
 
 export class AIAvatar {
   constructor(scene, basePosition = new THREE.Vector3(0.35, 0, -4.3)) {
@@ -15,17 +56,91 @@ export class AIAvatar {
     this.targetYaw = 0;
     this.currentMessage = 'สวัสดีครับ! ผม ดร.ไบโอ (AI ผู้ช่วยห้องเรียน) คลิกที่ผมเพื่อรับคำแนะนำการทดลองได้เลยครับ';
 
-    this.buildHumanAvatar();
+    this.tagData = {
+      isAIAvatar: true,
+      name: 'ดร.ไบโอ (AI ผู้ช่วยห้องเรียน) — คลิกเพื่อขอคำแนะนำ'
+    };
+
+    this.bodyGroup = new THREE.Group();
+    this.bodyGroup.userData = this.tagData;
+    this.interactiveObjects.push(this.bodyGroup);
+    this.group.add(this.bodyGroup);
+
+    this.buildFallbackHumanAvatar();
+    this.loadTeacherModel();
     this.createSpeechBubble();
     this.updateSpeechBubble('🤖 ดร.ไบโอ (AI อาจารย์ผู้ช่วย)', this.currentMessage);
   }
 
-  buildHumanAvatar() {
-    this.bodyGroup = new THREE.Group();
-    const tagData = {
-      isAIAvatar: true,
-      name: 'ดร.ไบโอ (AI ผู้ช่วยห้องเรียน) — คลิกเพื่อขอคำแนะนำ'
-    };
+  loadTeacherModel() {
+    const loader = new GLTFLoader();
+    loader.register(parser => new SpecularGlossinessPlugin(parser));
+
+    loader.load(
+      './avatar/Teacher%20Joe.glb',
+      gltf => {
+        const model = gltf.scene;
+        model.updateMatrixWorld(true);
+
+        // Hide the vertical Sketchfab backdrop/shadow quad if present (node_id813_6 / Object_6)
+        model.traverse(child => {
+          if (child.isMesh) {
+            const box = new THREE.Box3().setFromObject(child);
+            const size = new THREE.Vector3();
+            box.getSize(size);
+            if (size.z < 0.02 && box.min.y < -0.1) {
+              child.visible = false;
+              child.userData = {};
+              return;
+            }
+            child.castShadow = true;
+            child.receiveShadow = true;
+            child.userData = this.tagData;
+          }
+        });
+
+        // Compute visible character bounds and normalize to ~1.72m standing cleanly at y = 0
+        const charBox = new THREE.Box3();
+        model.traverse(child => {
+          if (child.isMesh && child.visible) {
+            charBox.expandByObject(child);
+          }
+        });
+
+        const charSize = new THREE.Vector3();
+        const charCenter = new THREE.Vector3();
+        charBox.getSize(charSize);
+        charBox.getCenter(charCenter);
+
+        if (charSize.y > 0.1) {
+          const targetHeight = 1.72;
+          const scale = targetHeight / charSize.y;
+          model.scale.setScalar(scale);
+          model.position.set(
+            -charCenter.x * scale,
+            -charBox.min.y * scale,
+            -charCenter.z * scale
+          );
+        }
+
+        // Swap out temporary placeholder once Teacher Joe GLB is ready
+        if (this.fallbackGroup) {
+          this.bodyGroup.remove(this.fallbackGroup);
+          this.fallbackGroup = null;
+        }
+        this.teacherModel = model;
+        this.bodyGroup.add(model);
+      },
+      undefined,
+      err => {
+        console.warn('Could not load Teacher Joe.glb, keeping fallback avatar:', err);
+      }
+    );
+  }
+
+  buildFallbackHumanAvatar() {
+    this.fallbackGroup = new THREE.Group();
+    const tagData = this.tagData;
 
     const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.55 });
     const hairMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
@@ -36,7 +151,6 @@ export class AIAvatar {
 
     const registerPart = mesh => {
       mesh.userData = tagData;
-      this.interactiveObjects.push(mesh);
       return mesh;
     };
 
@@ -45,13 +159,13 @@ export class AIAvatar {
       const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.07, 0.22), shoeMat);
       shoe.position.set(lx, 0.035, 0.03);
       shoe.castShadow = true;
-      this.bodyGroup.add(shoe);
+      this.fallbackGroup.add(shoe);
 
       const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.056, 0.76, 14), pantsMat);
       leg.position.set(lx, 0.44, 0);
       leg.castShadow = true;
       registerPart(leg);
-      this.bodyGroup.add(leg);
+      this.fallbackGroup.add(leg);
     });
 
     // 2. Torso: Inner Shirt, Tie & White Lab Coat (0.82m to 1.38m)
@@ -59,44 +173,41 @@ export class AIAvatar {
     shirt.position.set(0, 1.09, 0);
     shirt.scale.set(1.15, 1, 0.72);
     registerPart(shirt);
-    this.bodyGroup.add(shirt);
+    this.fallbackGroup.add(shirt);
 
     const tie = new THREE.Mesh(
       new THREE.BoxGeometry(0.04, 0.26, 0.02),
       new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4 })
     );
     tie.position.set(0, 1.15, 0.11);
-    this.bodyGroup.add(tie);
+    this.fallbackGroup.add(tie);
 
-    // Lab coat main body (open slightly at front)
     const coatBack = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.195, 0.72, 16, 1, false, Math.PI * 0.22, Math.PI * 1.56), coatMat);
     coatBack.position.set(0, 1.0, 0);
     coatBack.scale.set(1.18, 1, 0.78);
     coatBack.castShadow = true;
     registerPart(coatBack);
-    this.bodyGroup.add(coatBack);
+    this.fallbackGroup.add(coatBack);
 
-    // Coat side panels
     [-0.105, 0.105].forEach(cx => {
       const panel = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.72, 0.11), coatMat);
       panel.position.set(cx, 1.0, 0.06);
       panel.castShadow = true;
       registerPart(panel);
-      this.bodyGroup.add(panel);
+      this.fallbackGroup.add(panel);
     });
 
-    // ID Name Badge on chest
     const badge = new THREE.Mesh(
       new THREE.BoxGeometry(0.075, 0.045, 0.012),
       new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
     );
     badge.position.set(0.11, 1.22, 0.125);
-    this.bodyGroup.add(badge);
+    this.fallbackGroup.add(badge);
 
-    // 3. Neck & Expressive Human Head (1.38m to 1.68m)
+    // 3. Neck & Expressive Human Head
     const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.058, 0.1, 14), skinMat);
     neck.position.set(0, 1.39, 0);
-    this.bodyGroup.add(neck);
+    this.fallbackGroup.add(neck);
 
     this.headGroup = new THREE.Group();
     this.headGroup.position.set(0, 1.53, 0);
@@ -107,7 +218,6 @@ export class AIAvatar {
     registerPart(head);
     this.headGroup.add(head);
 
-    // Hair cap + front bangs
     const hair = new THREE.Mesh(
       new THREE.SphereGeometry(0.128, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.56),
       hairMat
@@ -116,7 +226,6 @@ export class AIAvatar {
     hair.rotation.x = -0.18;
     this.headGroup.add(hair);
 
-    // Eyes, Glasses & Friendly Smile
     const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
     const glassMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.7, roughness: 0.2 });
     [-0.042, 0.042].forEach(ex => {
@@ -146,9 +255,9 @@ export class AIAvatar {
     smile.rotation.z = Math.PI;
     this.headGroup.add(smile);
 
-    this.bodyGroup.add(this.headGroup);
+    this.fallbackGroup.add(this.headGroup);
 
-    // 4. Arms & Hands (Left arm holds AI tablet, Right arm gestures when advising)
+    // 4. Arms & Hands
     this.leftArmGroup = new THREE.Group();
     this.leftArmGroup.position.set(-0.24, 1.31, 0);
     const leftSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.045, 0.44, 12), coatMat);
@@ -161,27 +270,8 @@ export class AIAvatar {
     leftHand.position.set(0, -0.34, 0.22);
     this.leftArmGroup.add(leftHand);
 
-    // AI Holographic Biology Tablet in left hand
-    const tablet = new THREE.Mesh(
-      new THREE.BoxGeometry(0.18, 0.015, 0.24),
-      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3 })
-    );
-    tablet.position.set(0.03, -0.33, 0.27);
-    tablet.rotation.x = -0.45;
-    registerPart(tablet);
-    this.leftArmGroup.add(tablet);
+    this.fallbackGroup.add(this.leftArmGroup);
 
-    const tabletGlow = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.15, 0.2),
-      new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
-    );
-    tabletGlow.rotation.x = -Math.PI / 2;
-    tabletGlow.position.set(0, 0.009, 0);
-    tablet.add(tabletGlow);
-
-    this.bodyGroup.add(this.leftArmGroup);
-
-    // Right Arm (gestures gently while talking)
     this.rightArmGroup = new THREE.Group();
     this.rightArmGroup.position.set(0.24, 1.31, 0);
     const rightSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.045, 0.46, 12), coatMat);
@@ -193,9 +283,8 @@ export class AIAvatar {
     rightHand.position.set(0, -0.44, 0.02);
     this.rightArmGroup.add(rightHand);
 
-    this.bodyGroup.add(this.rightArmGroup);
-
-    this.group.add(this.bodyGroup);
+    this.fallbackGroup.add(this.rightArmGroup);
+    this.bodyGroup.add(this.fallbackGroup);
   }
 
   createSpeechBubble() {
@@ -423,10 +512,12 @@ export class AIAvatar {
       while (diff < -Math.PI) diff += Math.PI * 2;
       this.bodyGroup.rotation.y += diff * Math.min(1, delta * 5);
 
-      // Natural subtle explaining hand gesture
-      this.rightArmGroup.rotation.x = -0.35 + Math.sin(time * 5) * 0.12;
-      this.headGroup.rotation.x = Math.sin(time * 3) * 0.04;
-    } else {
+      // Natural subtle explaining hand gesture for fallback model
+      if (this.fallbackGroup) {
+        this.rightArmGroup.rotation.x = -0.35 + Math.sin(time * 5) * 0.12;
+        this.headGroup.rotation.x = Math.sin(time * 3) * 0.04;
+      }
+    } else if (this.fallbackGroup) {
       // Rest calmly when idle
       this.rightArmGroup.rotation.x *= 0.9;
       this.headGroup.rotation.x *= 0.9;
