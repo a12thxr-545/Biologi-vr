@@ -590,6 +590,89 @@
       background: #334155;
       border-color: #38bdf8;
     }
+
+    /* Minimal AI Assistant Dialogue Bar (opens when clicking Dr. Bio AI Avatar) */
+    #ai-dialogue-panel {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 92%;
+      max-width: 680px;
+      background: rgba(15, 23, 42, 0.94);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      border-radius: 20px;
+      padding: 16px 20px;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.75);
+      z-index: 80;
+    }
+
+    #ai-dialogue-panel.hidden {
+      display: none;
+    }
+
+    .ai-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .ai-reply-text {
+      font-size: 0.95rem;
+      line-height: 1.5;
+      color: #f8fafc;
+      margin-bottom: 12px;
+      background: rgba(30, 41, 59, 0.7);
+      padding: 10px 14px;
+      border-radius: 12px;
+      border-left: 3px solid #38bdf8;
+    }
+
+    .ai-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .ai-chip-btn {
+      background: #1e293b;
+      color: #38bdf8;
+      border: 1px solid #334155;
+      padding: 5px 11px;
+      border-radius: 14px;
+      font-size: 0.78rem;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .ai-chip-btn:hover {
+      background: #0284c7;
+      color: #ffffff;
+      border-color: #38bdf8;
+    }
+
+    .ai-input-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    #ai-question-input {
+      flex: 1;
+      background: #0b1120;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 9px 14px;
+      color: #f8fafc;
+      font-size: 0.9rem;
+      outline: none;
+    }
+
+    #ai-question-input:focus {
+      border-color: #38bdf8;
+    }
   </style>
 
   <!-- Modern Import Map for Three.js -->
@@ -770,6 +853,29 @@
         <!-- Injected dynamically by main.js -->
       </div>
     </div>
+  </div>
+
+  <!-- AI Biology Teacher Dialogue Panel -->
+  <div id="ai-dialogue-panel" class="hidden">
+    <div class="ai-header">
+      <div style="display: flex; align-items: center; gap: 8px; font-weight: 700; color: #38bdf8;">
+        <span>🧑‍🔬</span> ดร.ไบโอ (AI อาจารย์ผู้ช่วยชีววิทยา)
+      </div>
+      <button id="close-ai-btn" class="close-btn">&times;</button>
+    </div>
+    <div id="ai-reply-box" class="ai-reply-text">สวัสดีครับ! ต้องการคำแนะนำเรื่องไหน ถามผมได้เลยครับ</div>
+    <div class="ai-chips">
+      <button class="ai-chip-btn" data-q="แนะนำขั้นตอนต่อไป">🧭 ขั้นตอนต่อไป</button>
+      <button class="ai-chip-btn" data-q="วิธีใช้กล้องจุลทรรศน์">🔬 กล้องจุลทรรศน์</button>
+      <button class="ai-chip-btn" data-q="อธิบายหลักออสโมซิส">🧪 ออสโมซิส</button>
+      <button class="ai-chip-btn" data-q="การสังเคราะห์ด้วยแสง">🌿 สังเคราะห์แสง</button>
+      <button class="ai-chip-btn" data-q="วิธีตรวจหมู่เลือด">🩸 ตรวจหมู่เลือด</button>
+      <button class="ai-chip-btn" data-q="วิธีควบคุมใน VR">🥽 วิธีเล่น VR</button>
+    </div>
+    <form id="ai-question-form" class="ai-input-row">
+      <input id="ai-question-input" type="text" placeholder="พิมพ์คำถามเกี่ยวกับการทดลองหรือชีววิทยา..." autocomplete="off">
+      <button type="submit" class="minimal-btn" style="background: #0284c7; color: #fff; border: none;">ถาม AI</button>
+    </form>
   </div>
 
   <!-- App Entry Script -->

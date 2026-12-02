@@ -6,6 +6,7 @@ import { MicroscopeStation } from './microscopeStation.js';
 import { OsmosisStation } from './osmosisStation.js';
 import { PhotosynthesisStation } from './photosynthesisStation.js';
 import { BloodTypingStation } from './bloodTypingStation.js';
+import { AIAvatar } from './aiAvatar.js';
 import { VRControlsManager } from './vrControls.js';
 import { sound } from './audio.js';
 import { BIOLOGY_DATA } from './quizData.js';
@@ -30,6 +31,7 @@ class BioVerseApp {
 
     this.keys = { forward: false, backward: false, left: false, right: false, sprint: false };
     this.lastTime = performance.now() * 0.001;
+    this._playerWorldPos = new THREE.Vector3();
 
     this.initEngine();
     this.initClassroom();
@@ -130,13 +132,17 @@ class BioVerseApp {
     // 5. Station 4: ABO & Rh Blood Typing on Middle-Right Pod (2.2, 0.81, 1.8)
     this.bloodStation = new BloodTypingStation(this.scene, new THREE.Vector3(2.2, 0.81, 1.8));
 
+    // 6. Human AI Biology Teacher Avatar in Front Center Aisle
+    this.aiAvatar = new AIAvatar(this.scene, new THREE.Vector3(0.35, 0, -4.3));
+
     // Collect all in-world interactive objects
     this.interactiveObjects = [
       ...this.classroomScene.interactiveObjects,
       ...this.microStation.interactiveObjects,
       ...this.osmosisStation.interactiveObjects,
       ...this.photoStation.interactiveObjects,
-      ...this.bloodStation.interactiveObjects
+      ...this.bloodStation.interactiveObjects,
+      ...this.aiAvatar.interactiveObjects
     ];
   }
 
@@ -184,14 +190,17 @@ class BioVerseApp {
     this.renderer.domElement.addEventListener('pointerdown', e => {
       const quizOpen = !document.getElementById('quiz-modal')?.classList.contains('hidden');
       const notebookOpen = !document.getElementById('lab-notebook-modal')?.classList.contains('hidden');
+      const aiOpen = !document.getElementById('ai-dialogue-panel')?.classList.contains('hidden');
 
       // Ignore if clicking on UI overlays or while a modal is open
       if (
         quizOpen ||
         notebookOpen ||
+        aiOpen ||
         e.target.closest('#classroom-header') ||
         e.target.closest('#quiz-modal') ||
         e.target.closest('#lab-notebook-modal') ||
+        e.target.closest('#ai-dialogue-panel') ||
         e.target.closest('#ocular-view-overlay') ||
         e.target.closest('#touch-dpad') ||
         e.target.closest('#vr-button')
@@ -311,6 +320,21 @@ class BioVerseApp {
     // 2. Human Skeleton anatomy model
     if (data.isSkeleton) {
       sound.playClick();
+      return;
+    }
+
+    // 2.5 Human AI Biology Teacher Avatar
+    if (data.isAIAvatar) {
+      this.camera.getWorldPosition(this._playerWorldPos);
+      const reply = this.aiAvatar.interact(this._playerWorldPos, labQuest);
+
+      if (!this.renderer.xr.isPresenting) {
+        if (document.pointerLockElement) document.exitPointerLock();
+        const panel = document.getElementById('ai-dialogue-panel');
+        const replyBox = document.getElementById('ai-reply-box');
+        if (replyBox) replyBox.textContent = reply;
+        panel?.classList.remove('hidden');
+      }
       return;
     }
 
@@ -502,6 +526,9 @@ class BioVerseApp {
     if (audioBtn) {
       audioBtn.addEventListener('click', () => {
         sound.isMuted = !sound.isMuted;
+        if (sound.isMuted && 'speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+        }
         if (audioIcon) audioIcon.textContent = sound.isMuted ? '🔇' : '🔊';
         audioBtn.style.color = sound.isMuted ? '#ef4444' : '#e2e8f0';
       });
@@ -532,6 +559,42 @@ class BioVerseApp {
 
     // 6. Eyepiece Optical Controls
     this.initEyepieceOpticalControls();
+
+    // 7. AI Assistant Dialogue Panel
+    this.initAIAssistantUI();
+  }
+
+  initAIAssistantUI() {
+    const panel = document.getElementById('ai-dialogue-panel');
+    const closeBtn = document.getElementById('close-ai-btn');
+    const replyBox = document.getElementById('ai-reply-box');
+    const form = document.getElementById('ai-question-form');
+    const input = document.getElementById('ai-question-input');
+
+    closeBtn?.addEventListener('click', () => {
+      panel?.classList.add('hidden');
+    });
+
+    const handleQuestion = text => {
+      if (!text.trim()) return;
+      this.camera.getWorldPosition(this._playerWorldPos);
+      const reply = this.aiAvatar.ask(text, this._playerWorldPos, labQuest);
+      if (replyBox) replyBox.textContent = reply;
+    };
+
+    document.querySelectorAll('.ai-chip-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        handleQuestion(btn.dataset.q || btn.textContent);
+      });
+    });
+
+    form?.addEventListener('submit', e => {
+      e.preventDefault();
+      if (!input) return;
+      const q = input.value;
+      input.value = '';
+      handleQuestion(q);
+    });
   }
 
   initEyepieceOpticalControls() {
@@ -815,8 +878,13 @@ class BioVerseApp {
 
     // Close open modals first on Escape
     if (isKeyDown && code === 'Escape') {
+      const aiPanel = document.getElementById('ai-dialogue-panel');
       const notebookModal = document.getElementById('lab-notebook-modal');
       const quizModal = document.getElementById('quiz-modal');
+      if (aiPanel && !aiPanel.classList.contains('hidden')) {
+        aiPanel.classList.add('hidden');
+        return;
+      }
       if (notebookModal && !notebookModal.classList.contains('hidden')) {
         notebookModal.classList.add('hidden');
         return;
@@ -1013,12 +1081,15 @@ class BioVerseApp {
         }
       }
 
-      // Update Classroom & Stations
+      // Update Classroom, AI Avatar & Stations
       this.classroomScene.update(time);
       this.microStation.update(time);
       this.osmosisStation.update(time, delta);
       this.photoStation.update(time, delta);
       this.bloodStation.update(time);
+
+      this.camera.getWorldPosition(this._playerWorldPos);
+      this.aiAvatar.update(time, delta, this._playerWorldPos);
 
       // Mirror live specimen projection into eyepiece view canvas (desktop only)
       if (!isVR && this.isLookingThroughEyepiece) {
