@@ -11,6 +11,8 @@ export class VRControlsManager {
     this.cameraDolly = cameraDolly;
 
     this.controllers = [];
+    this.grips = {};
+    this.onControllerGripConnected = null;
     this.raycaster = new THREE.Raycaster();
     this.tempMatrix = new THREE.Matrix4();
     this.forwardDir = new THREE.Vector3();
@@ -19,17 +21,163 @@ export class VRControlsManager {
     this.onSelectCallback = null;
     this.onOcularStickCallback = null;
     this.onSqueezeExitCallback = null;
+    this.onHandMenuAction = null;
 
     // Locomotion settings
     this.moveSpeed = 2.8; // m/s
     this.snapTurnAngle = Math.PI / 4; // 45 degrees
     this.canSnapTurn = true;
+    this._lastHoveredVRBtn = null;
+    this._exitBtnWasPressed = false;
+    this.handMenuButtons = [];
+    this.isOcularMode = false;
 
     // Floor Teleport Reticle (only active while squeezing Grip)
     this.initTeleportReticle();
     // 3D Floating Hover Tooltip for VR Equipment
     this.initHoverTooltip();
+    // VR-only Joystick Wrist Menu (hidden on Desktop)
+    this.initHandMenu();
     this.initVRControllers();
+  }
+
+  initHandMenu() {
+    this.handMenuGroup = new THREE.Group();
+    this.handMenuGroup.visible = false;
+    this.handMenuGroup.scale.setScalar(0.32);
+
+    // Wrist panel backing & live guidance header
+    this.handHeaderCanvas = document.createElement('canvas');
+    this.handHeaderCanvas.width = 768;
+    this.handHeaderCanvas.height = 560;
+    this.handHeaderCtx = this.handHeaderCanvas.getContext('2d');
+    this.handHeaderTex = new THREE.CanvasTexture(this.handHeaderCanvas);
+
+    const backing = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.96, 0.70),
+      new THREE.MeshBasicMaterial({ map: this.handHeaderTex, transparent: true, side: THREE.DoubleSide })
+    );
+    backing.position.set(0, 0.02, -0.008);
+    this.handMenuGroup.add(backing);
+
+    const createWristBtn = (label, x, y, w, h, bg, border, action) => {
+      const c = document.createElement('canvas');
+      c.width = 320;
+      c.height = 104;
+      const ctx = c.getContext('2d');
+      const tex = new THREE.CanvasTexture(c);
+      const mesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, h),
+        new THREE.MeshBasicMaterial({ map: tex, transparent: true })
+      );
+      mesh.position.set(x, y, 0.006);
+      mesh.userData = { vrHandAction: action, isVRButton: true, isLeftWristMenu: true, name: label };
+      mesh._wristMeta = { canvas: c, ctx, tex, bg, border };
+      this.drawWristButton(mesh, label);
+      this.handMenuButtons.push(mesh);
+      this.handMenuGroup.add(mesh);
+      return mesh;
+    };
+
+    createWristBtn('📖 สมุดแล็บ', -0.22, -0.02, 0.40, 0.13, '#0f172a', '#38bdf8', 'notebook');
+    createWristBtn('📝 แบบทดสอบ', 0.22, -0.02, 0.40, 0.13, '#0f172a', '#a855f7', 'quiz');
+    createWristBtn('🤖 ถาม ดร.ไบโอ', -0.22, -0.18, 0.40, 0.13, '#0f172a', '#10b981', 'ai_guide');
+    this.audioWristBtn = createWristBtn('🔊 เสียง: เปิด', 0.22, -0.18, 0.40, 0.13, '#0f172a', '#eab308', 'toggle_audio');
+
+    this.setHandMenuGuidance('🧰 เดินไปหยิบอุปกรณ์จากโต๊ะเตรียมด้านหน้าขวา แล้วนำไปวางที่โต๊ะเรียน');
+  }
+
+  drawWristButton(mesh, label) {
+    const { canvas, ctx, tex, bg, border } = mesh._wristMeta;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = bg;
+    if (typeof ctx.roundRect === 'function') {
+      ctx.beginPath();
+      ctx.roundRect(4, 4, 312, 96, 20);
+      ctx.fill();
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 5;
+      ctx.stroke();
+    } else {
+      ctx.fillRect(4, 4, 312, 96);
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 5;
+      ctx.strokeRect(4, 4, 312, 96);
+    }
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 28px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, 160, 52, 286);
+    tex.needsUpdate = true;
+  }
+
+  setHandMenuGuidance(text) {
+    if (!this.handHeaderCtx) return;
+    const ctx = this.handHeaderCtx;
+    const w = this.handHeaderCanvas.width;
+    const h = this.handHeaderCanvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    ctx.fillStyle = 'rgba(7, 15, 32, 0.94)';
+    if (typeof ctx.roundRect === 'function') {
+      ctx.beginPath();
+      ctx.roundRect(8, 8, w - 16, h - 16, 32);
+      ctx.fill();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 6;
+      ctx.stroke();
+    } else {
+      ctx.fillRect(8, 8, w - 16, h - 16);
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(8, 8, w - 16, h - 16);
+    }
+
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = 'bold 30px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('🧬 เมนูผู้เรียน BioVerse VR', w / 2, 56);
+
+    // Guidance box
+    ctx.fillStyle = 'rgba(30, 41, 59, 0.85)';
+    ctx.fillRect(36, 82, w - 72, 130);
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(36, 82, w - 72, 130);
+
+    ctx.fillStyle = '#fde047';
+    ctx.font = 'bold 22px sans-serif';
+    ctx.textAlign = 'left';
+    const chars = Array.from(text || '');
+    let line = '';
+    let row = 0;
+    for (const ch of chars) {
+      if (ctx.measureText(line + ch).width > w - 110 && line.length > 0) {
+        ctx.fillText(line, 56, 118 + row * 34);
+        line = ch;
+        row++;
+        if (row >= 3) break;
+      } else {
+        line += ch;
+      }
+    }
+    if (line && row < 3) ctx.fillText(line, 56, 118 + row * 34);
+
+    this.handHeaderTex.needsUpdate = true;
+  }
+
+  attachHandMenu(grip) {
+    if (!grip || !this.handMenuGroup) return;
+    grip.add(this.handMenuGroup);
+    this.handMenuGroup.position.set(0.03, 0.14, -0.06);
+    this.handMenuGroup.rotation.set(-0.45, 0.25, 0);
+  }
+
+  refreshAudioLabel() {
+    if (this.audioWristBtn) {
+      this.drawWristButton(this.audioWristBtn, sound.isMuted ? '🔇 เสียง: ปิด' : '🔊 เสียง: เปิด');
+    }
   }
 
   initHoverTooltip() {
@@ -148,6 +296,13 @@ export class VRControlsManager {
       controller.addEventListener('connected', e => {
         controller.userData.inputSource = e.data;
         controller.userData.handedness = e.data?.handedness || (i === 0 ? 'left' : 'right');
+        const grip = this.renderer.xr.getControllerGrip(i);
+        const hand = controller.userData.handedness;
+        if (hand === 'left' || hand === 'right') {
+          this.grips[hand] = grip;
+          if (hand === 'left') this.attachHandMenu(grip);
+          this.onControllerGripConnected?.(hand, grip);
+        }
       });
       controller.addEventListener('disconnected', () => {
         controller.userData.inputSource = null;
@@ -185,6 +340,8 @@ export class VRControlsManager {
       const controllerModel = this.createControllerModel(i === 0 ? 'left' : 'right');
       grip.add(controllerModel);
       this.cameraDolly.add(grip);
+      this.grips[i === 0 ? 'left' : 'right'] = grip;
+      if (i === 0) this.attachHandMenu(grip);
     }
   }
 
@@ -236,6 +393,16 @@ export class VRControlsManager {
     return obj;
   }
 
+  isDescendantOf(obj, ancestor) {
+    if (!ancestor) return false;
+    let curr = obj;
+    while (curr) {
+      if (curr === ancestor) return true;
+      curr = curr.parent;
+    }
+    return false;
+  }
+
   triggerHaptic(controller, strength = 0.4, durationMs = 50) {
     try {
       const source = controller?.userData?.inputSource;
@@ -281,6 +448,19 @@ export class VRControlsManager {
     this.raycaster.ray.origin.setFromMatrixPosition(controller.matrixWorld);
     this.raycaster.ray.direction.set(0, 0, -1).applyMatrix4(this.tempMatrix);
 
+    // Priority 1: Check Left-hand VR Wrist Menu (only from Right/other controller)
+    const isLeftHand = controller.userData.handedness === 'left';
+    if (!isLeftHand && !this.isOcularMode && this.handMenuGroup?.visible) {
+      const wristHits = this.raycaster.intersectObjects(this.handMenuButtons, true);
+      const wristAction = wristHits[0]?.object?.userData?.vrHandAction
+        || controller.userData.hoveredObject?.userData?.vrHandAction;
+      if (wristAction && this.onHandMenuAction) {
+        this.onHandMenuAction(wristAction);
+        this.triggerHaptic(controller, 0.5, 45);
+        return;
+      }
+    }
+
     let activated = false;
     if (this.onSelectCallback) {
       activated = this.onSelectCallback(this.raycaster, controller.userData.hoveredObject);
@@ -324,8 +504,17 @@ export class VRControlsManager {
   update(delta, interactiveObjects, floorMesh) {
     if (!this.renderer.xr.isPresenting) {
       this.teleportReticle.visible = false;
+      if (this.handMenuGroup) this.handMenuGroup.visible = false;
       if (this.hoverTooltipMesh) this.hoverTooltipMesh.visible = false;
+      if (this._lastHoveredVRBtn) {
+        this._lastHoveredVRBtn.scale.setScalar(1.0);
+        this._lastHoveredVRBtn = null;
+      }
       return;
+    }
+
+    if (this.handMenuGroup) {
+      this.handMenuGroup.visible = !this.isOcularMode;
     }
 
     // 1. Process VR Thumbstick Locomotion (Left Stick = Walk, Right Stick = Snap Turn)
@@ -335,6 +524,7 @@ export class VRControlsManager {
     let floorHitFound = false;
     let hoveredLabelText = null;
     let hoveredHitPoint = null;
+    let nextHoveredVRBtn = null;
 
     this.controllers.forEach(controller => {
       controller.userData.hoveredObject = null;
@@ -347,14 +537,23 @@ export class VRControlsManager {
       const laser = controller.getObjectByName('laser');
       const reticle = controller.getObjectByName('reticle');
 
-      // Check interactive equipment first (priority for Trigger)
-      const itemHits = this.raycaster.intersectObjects(interactiveObjects, true);
+      const isLeftHand = controller.userData.handedness === 'left';
+      const rayTargets = (!isLeftHand && !this.isOcularMode && this.handMenuGroup?.visible)
+        ? [...this.handMenuButtons, ...interactiveObjects]
+        : interactiveObjects;
+
+      // Check interactive equipment / wrist menu first (priority for Trigger)
+      const itemHits = this.raycaster.intersectObjects(rayTargets, true);
       let validItemHit = null;
       let validItemObj = null;
       for (const hit of itemHits) {
         if (hit.distance > 10.0) break;
         const obj = this.findInteractiveAncestor(hit.object);
         if (obj) {
+          // Never let the Left controller click buttons mounted on its own Left wrist
+          if (isLeftHand && (obj.userData.isLeftWristMenu || obj.parent?.userData?.isLeftWristMenu || this.isDescendantOf(obj, this.grips.left))) {
+            continue;
+          }
           validItemHit = hit;
           validItemObj = obj;
           break;
@@ -365,6 +564,9 @@ export class VRControlsManager {
         controller.userData.hoveredObject = validItemObj;
         hoveredLabelText = validItemObj.userData.name;
         hoveredHitPoint = validItemHit.point;
+        if (validItemObj.userData.isVRButton) {
+          nextHoveredVRBtn = validItemObj;
+        }
 
         if (laser) {
           laser.scale.z = validItemHit.distance / 4;
@@ -403,6 +605,14 @@ export class VRControlsManager {
       if (reticle) reticle.position.z = -3.99;
     });
 
+    if (this._lastHoveredVRBtn && this._lastHoveredVRBtn !== nextHoveredVRBtn) {
+      this._lastHoveredVRBtn.scale.setScalar(1.0);
+    }
+    if (nextHoveredVRBtn) {
+      nextHoveredVRBtn.scale.setScalar(1.08);
+    }
+    this._lastHoveredVRBtn = nextHoveredVRBtn;
+
     if (!floorHitFound) {
       this.teleportReticle.visible = false;
     }
@@ -424,8 +634,15 @@ export class VRControlsManager {
     // Get right horizontal vector without GC allocation
     this.sideDir.crossVectors(this.forwardDir, UP_VECTOR).normalize();
 
+    let anyExitBtnPressed = false;
+
     session.inputSources.forEach(source => {
       if (!source.gamepad) return;
+
+      // Check B / Y hardware button (buttons[5]) to quickly exit VR microscope view
+      if (this.onSqueezeExitCallback && source.gamepad.buttons?.[5]?.pressed) {
+        anyExitBtnPressed = true;
+      }
 
       const axes = source.gamepad.axes;
       if (!axes || axes.length < 2) return;
@@ -474,5 +691,12 @@ export class VRControlsManager {
         }
       }
     });
+
+    if (anyExitBtnPressed && !this._exitBtnWasPressed && this.onSqueezeExitCallback) {
+      this._exitBtnWasPressed = true;
+      this.onSqueezeExitCallback();
+      return;
+    }
+    this._exitBtnWasPressed = anyExitBtnPressed;
   }
 }

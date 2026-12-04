@@ -7,6 +7,8 @@ import { OsmosisStation } from './osmosisStation.js';
 import { PhotosynthesisStation } from './photosynthesisStation.js';
 import { BloodTypingStation } from './bloodTypingStation.js';
 import { AIAvatar } from './aiAvatar.js';
+import { EquipmentSetupManager } from './equipmentSetup.js';
+import { VRModalPanels } from './vrPanels.js';
 import { VRControlsManager } from './vrControls.js';
 import { sound } from './audio.js';
 import { BIOLOGY_DATA } from './quizData.js';
@@ -77,16 +79,26 @@ class BioVerseApp {
     this.renderer.xr.addEventListener('sessionstart', () => {
       // Use 1.0 pixel ratio in VR to avoid heavy GPU supersampling
       this.renderer.setPixelRatio(1.0);
+      document.body.classList.add('vr-session');
+      document.body.classList.remove('microscope-mode');
       this.isLookingThroughEyepiece = false;
       this.cameraAnimation = null;
+      this.setupManager?.attachHeldTo(this.vrControls?.grips?.right || this.camera, true);
+      this.vrControls?.refreshAudioLabel();
+      this.updateGuidanceBanner();
       document.getElementById('crosshair')?.classList.add('hidden');
       document.getElementById('action-tooltip')?.classList.add('hidden');
     });
 
     this.renderer.xr.addEventListener('sessionend', () => {
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      document.body.classList.remove('vr-session');
       this.microStation?.exitVROcularView();
+      this.vrPanels?.close();
+      this.setClassroomWorldVisible(true);
+      this.setupManager?.attachHeldTo(this.camera, false);
       if (this.vrControls) {
+        this.vrControls.isOcularMode = false;
         this.vrControls.onOcularStickCallback = null;
         this.vrControls.onSqueezeExitCallback = null;
       }
@@ -135,9 +147,22 @@ class BioVerseApp {
     // 6. Human AI Biology Teacher Avatar in Front Center Aisle
     this.aiAvatar = new AIAvatar(this.scene, new THREE.Vector3(0.35, 0, -4.3));
 
+    // 7. Equipment Pickup & Placement Setup Workflow + Continuous Guidance
+    this.setupManager = new EquipmentSetupManager(this.scene, {
+      microscope: this.microStation,
+      osmosis: this.osmosisStation,
+      photosynthesis: this.photoStation,
+      blood: this.bloodStation
+    });
+    this.setupManager.attachHeldTo(this.camera, false);
+
+    // 8. 3D VR Modal Panels (Lab Notebook & Quiz triggered from VR Joystick Menu)
+    this.vrPanels = new VRModalPanels(this.scene, this.camera);
+
     // Collect all in-world interactive objects
     this.interactiveObjects = [
       ...this.classroomScene.interactiveObjects,
+      ...this.setupManager.interactiveObjects,
       ...this.microStation.interactiveObjects,
       ...this.osmosisStation.interactiveObjects,
       ...this.photoStation.interactiveObjects,
@@ -146,10 +171,63 @@ class BioVerseApp {
     ];
   }
 
+  setClassroomWorldVisible(visible) {
+    this.classroomScene?.setVisible(visible);
+    if (this.aiAvatar?.group) this.aiAvatar.group.visible = visible;
+    this.setupManager?.setVisible(visible);
+    if (this.microStation?.group) this.microStation.group.visible = visible && this.microStation.isPlaced;
+    if (this.osmosisStation?.group) this.osmosisStation.group.visible = visible && this.osmosisStation.isPlaced;
+    if (this.photoStation?.group) {
+      this.photoStation.group.visible = visible && this.photoStation.isPlaced;
+      if (this.photoStation.spotLight) {
+        this.photoStation.spotLight.intensity = (visible && this.photoStation.isPlaced && this.photoStation.lampOn) ? 1.8 : 0;
+      }
+    }
+    if (this.bloodStation?.group) this.bloodStation.group.visible = visible && this.bloodStation.isPlaced;
+  }
+
+  updateGuidanceBanner(customMessage = null) {
+    const msg = customMessage || this.setupManager?.getGuidanceText() || '';
+    const banner = document.getElementById('guidance-banner');
+    if (banner && msg) banner.textContent = msg;
+    this.vrControls?.setHandMenuGuidance(msg);
+    if (msg) this.aiAvatar?.setGuidanceHint(msg);
+  }
+
   initControls() {
     // WebXR Controllers with locomotion and cameraDolly
     this.vrControls = new VRControlsManager(this.renderer, this.scene, this.camera, this.cameraDolly);
+    this.vrControls.onControllerGripConnected = (hand, grip) => {
+      if (hand === 'left') this.microStation.attachVROcularMenu(grip);
+      if (hand === 'right' && this.renderer.xr.isPresenting) {
+        this.setupManager?.attachHeldTo(grip, true);
+      }
+    };
+    this.microStation.attachVROcularMenu(this.vrControls.grips.left);
     this.vrControls.onSelectCallback = (raycaster, fallbackObj) => this.handleRaycastSelect(raycaster, fallbackObj);
+
+    this.vrControls.onHandMenuAction = action => {
+      sound.ensureContext();
+      sound.playClick();
+      if (action === 'notebook') {
+        this.vrPanels?.openNotebook(this.recordedObservations);
+      } else if (action === 'quiz') {
+        this.vrPanels?.openQuiz();
+      } else if (action === 'ai_guide') {
+        this.camera.getWorldPosition(this._playerWorldPos);
+        const advice = this.aiAvatar.interact(this._playerWorldPos, labQuest, this.setupManager);
+        this.updateGuidanceBanner(advice);
+      } else if (action === 'toggle_audio') {
+        sound.isMuted = !sound.isMuted;
+        const audioBtn = document.getElementById('audio-toggle-btn');
+        const audioIcon = document.getElementById('audio-icon');
+        if (audioIcon) audioIcon.textContent = sound.isMuted ? '🔇' : '🔊';
+        if (audioBtn) audioBtn.style.color = sound.isMuted ? '#ef4444' : '#e2e8f0';
+        this.vrControls.refreshAudioLabel();
+      }
+    };
+
+    this.updateGuidanceBanner();
 
     // Keyboard Walking Controls (W, A, S, D, Arrow keys, Shift)
     window.addEventListener('keydown', e => this.handleKeyEvent(e, true));
@@ -282,9 +360,14 @@ class BioVerseApp {
 
   handleRaycastSelect(raycaster, fallbackObj = null) {
     sound.ensureContext();
-    const targets = (this.renderer.xr.isPresenting && this.microStation.vrOcularMode)
-      ? this.microStation.vrInteractiveObjects
-      : this.interactiveObjects;
+    let targets = this.interactiveObjects;
+    if (this.renderer.xr.isPresenting) {
+      if (this.microStation.vrOcularMode) {
+        targets = this.microStation.vrInteractiveObjects;
+      } else if (this.vrPanels?.isOpen) {
+        targets = this.vrPanels.interactiveObjects;
+      }
+    }
     const hits = raycaster.intersectObjects(targets, true);
 
     for (const hit of hits) {
@@ -310,6 +393,25 @@ class BioVerseApp {
     const data = obj.userData;
     if (!data) return;
 
+    // 0. VR Modal Panels (Quiz / Lab Notebook opened from VR Joystick Menu)
+    if (data.vrModalAction && this.vrPanels?.handleClick(obj)) {
+      return;
+    }
+
+    // 0.5 Equipment Pickup & Placement Workflow
+    if (data.isEquipmentPickup) {
+      if (this.setupManager.pickUp(data.equipmentId)) {
+        this.updateGuidanceBanner();
+      }
+      return;
+    }
+
+    if (data.isDropZone) {
+      const res = this.setupManager.tryPlace(data.targetId);
+      this.updateGuidanceBanner(res.message);
+      return;
+    }
+
     // 1. Chalkboard in front of classroom
     if (data.isChalkboard) {
       sound.playClick();
@@ -323,10 +425,23 @@ class BioVerseApp {
       return;
     }
 
+    // 2.2 Desk Lab Notebook
+    if (data.isNotebook) {
+      sound.playClick();
+      if (this.renderer.xr.isPresenting) {
+        this.vrPanels?.openNotebook(this.recordedObservations);
+      } else {
+        if (document.pointerLockElement) document.exitPointerLock();
+        this.renderLabNotebook();
+        document.getElementById('lab-notebook-modal')?.classList.remove('hidden');
+      }
+      return;
+    }
+
     // 2.5 Human AI Biology Teacher Avatar
     if (data.isAIAvatar) {
       this.camera.getWorldPosition(this._playerWorldPos);
-      const reply = this.aiAvatar.interact(this._playerWorldPos, labQuest);
+      const reply = this.aiAvatar.interact(this._playerWorldPos, labQuest, this.setupManager);
 
       if (!this.renderer.xr.isPresenting) {
         if (document.pointerLockElement) document.exitPointerLock();
@@ -373,12 +488,15 @@ class BioVerseApp {
   }
 
   toggleEyepieceView(forceState) {
-    // In VR mode, switch the headset screen directly into the full-immersion VR Microscope Ocular View
+    // In VR mode, switch into a completely separate VR Microscope Layout (classroom world hidden)
     if (this.renderer.xr.isPresenting) {
       sound.playClick();
       const targetVRState = forceState !== undefined ? forceState : !this.microStation.vrOcularMode;
 
       if (targetVRState) {
+        this.vrPanels?.close();
+        this.setClassroomWorldVisible(false);
+        this.vrControls.isOcularMode = true;
         this.microStation.enterVROcularView(this.camera);
         labQuest.completeTask('eyepiece');
         if (Math.abs(this.microStation.focusValue - 50) < 3) labQuest.completeTask('focus');
@@ -409,6 +527,8 @@ class BioVerseApp {
         this.vrControls.onSqueezeExitCallback = () => this.toggleEyepieceView(false);
       } else {
         this.microStation.exitVROcularView();
+        this.vrControls.isOcularMode = false;
+        this.setClassroomWorldVisible(true);
         this.vrControls.onOcularStickCallback = null;
         this.vrControls.onSqueezeExitCallback = null;
       }
@@ -460,6 +580,7 @@ class BioVerseApp {
     }
 
     const ocularMask = document.getElementById('ocular-view-overlay');
+    const classroomLayout = document.getElementById('classroom-layout');
     if (ocularMask) {
       if (this.isLookingThroughEyepiece) {
         this.updateEyepieceHUD();
@@ -467,13 +588,15 @@ class BioVerseApp {
         if (oCanvas && this.microStation.displayCanvas) {
           oCanvas.getContext('2d').drawImage(this.microStation.displayCanvas, 0, 0, oCanvas.width, oCanvas.height);
         }
-        const slider = document.getElementById('eye-focus-slider');
-        if (slider) slider.value = this.microStation.focusValue;
-        document.querySelectorAll('.mag-btn').forEach(b => {
-          b.classList.toggle('active', parseInt(b.dataset.mag, 10) === this.microStation.currentObjective);
-        });
-        this.ocularTimeout = setTimeout(() => ocularMask.classList.remove('hidden'), 180);
+        this.syncEyepieceControls();
+        this.ocularTimeout = setTimeout(() => {
+          document.body.classList.add('microscope-mode');
+          classroomLayout?.classList.add('hidden');
+          ocularMask.classList.remove('hidden');
+        }, 180);
       } else {
+        document.body.classList.remove('microscope-mode');
+        classroomLayout?.classList.remove('hidden');
         ocularMask.classList.add('hidden');
       }
     }
@@ -508,6 +631,12 @@ class BioVerseApp {
         ? '⚡ ใกล้โฟกัสแล้ว'
         : '⚠️ ภาพเบลอ (หมุนปรับโฟกัส)';
       focusBadge.classList.toggle('blur', !isSharp);
+
+      const needle = document.getElementById('eye-focus-meter-needle');
+      if (needle) {
+        needle.style.left = `${Math.max(0, Math.min(100, this.microStation.focusValue))}%`;
+        needle.style.background = isSharp ? '#10b981' : '#f59e0b';
+      }
     }
   }
 
@@ -692,6 +821,23 @@ class BioVerseApp {
       });
     }
 
+    // Specimen & Stain quick pills in Microscope Layout
+    document.querySelectorAll('.specimen-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.microStation.setSpecimen(btn.dataset.specimen);
+        labQuest.completeTask('slide');
+        this.syncEyepieceControls();
+      });
+    });
+
+    document.querySelectorAll('.stain-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.microStation.applyStain(btn.dataset.stain);
+        if (btn.dataset.stain !== 'none') labQuest.completeTask('stain');
+        this.syncEyepieceControls();
+      });
+    });
+
     // Snap Photo to Lab Notebook
     const snapBtn = document.getElementById('ocular-snap-btn');
     if (snapBtn) {
@@ -708,6 +854,12 @@ class BioVerseApp {
     if (slider) slider.value = this.microStation.focusValue;
     document.querySelectorAll('.mag-btn').forEach(b => {
       b.classList.toggle('active', parseInt(b.dataset.mag, 10) === this.microStation.currentObjective);
+    });
+    document.querySelectorAll('.specimen-pill').forEach(b => {
+      b.classList.toggle('active', b.dataset.specimen === this.microStation.currentSpecimen);
+    });
+    document.querySelectorAll('.stain-pill').forEach(b => {
+      b.classList.toggle('active', b.dataset.stain === this.microStation.currentStain);
     });
   }
 
@@ -1073,6 +1225,8 @@ class BioVerseApp {
         // VR Mode: Oculus Rift 6DoF locomotion and controller interaction
         if (this.microStation.vrOcularMode) {
           this.vrControls.update(delta, this.microStation.vrInteractiveObjects, null);
+        } else if (this.vrPanels?.isOpen) {
+          this.vrControls.update(delta, this.vrPanels.interactiveObjects, null);
         } else {
           this.vrControls.update(delta, this.interactiveObjects, this.classroomScene?.floor);
         }
@@ -1117,3 +1271,4 @@ if (document.readyState === 'loading') {
 } else {
   new BioVerseApp();
 }
+

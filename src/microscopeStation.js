@@ -25,6 +25,7 @@ export class MicroscopeStation {
     this.interactiveObjects = [];
     this.vrInteractiveObjects = [];
     this.vrOcularMode = false;
+    this.isPlaced = true;
 
     this.initDisplayCanvas();
     this.initMicroscopeModel();
@@ -33,6 +34,11 @@ export class MicroscopeStation {
     this.initLabNotebookOnDesk();
     this.initVROcularCockpit();
     this.updateMicroscopeDisplay();
+  }
+
+  setPlaced(placed) {
+    this.isPlaced = placed;
+    this.group.visible = placed;
   }
 
   initDisplayCanvas() {
@@ -745,33 +751,51 @@ export class MicroscopeStation {
     ctx.restore();
   }
 
-  createVRButtonMesh(label, x, y, z, w, h, bgColor, borderColor, userData) {
+  drawRoundedPanel(ctx, x, y, w, h, r, fill, stroke, lineWidth = 4) {
+    ctx.fillStyle = fill;
+    if (typeof ctx.roundRect === 'function') {
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, r);
+      ctx.fill();
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = lineWidth;
+        ctx.stroke();
+      }
+    } else {
+      ctx.fillRect(x, y, w, h);
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = lineWidth;
+        ctx.strokeRect(x, y, w, h);
+      }
+    }
+  }
+
+  createVRButtonMesh(parentGroup, label, x, y, z, w, h, bgColor, borderColor, userData) {
     const canvas = document.createElement('canvas');
-    canvas.width = 256;
-    canvas.height = 96;
+    canvas.width = 320;
+    canvas.height = 104;
     const ctx = canvas.getContext('2d');
 
-    ctx.fillStyle = bgColor;
-    ctx.fillRect(0, 0, 256, 96);
-    ctx.strokeStyle = borderColor;
-    ctx.lineWidth = 6;
-    ctx.strokeRect(3, 3, 250, 90);
+    ctx.clearRect(0, 0, 320, 104);
+    this.drawRoundedPanel(ctx, 4, 4, 312, 96, 22, bgColor, borderColor, 5);
 
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 26px sans-serif';
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 28px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(label, 128, 48, 236);
+    ctx.fillText(label, 160, 52, 286);
 
     const tex = new THREE.CanvasTexture(canvas);
     const mesh = new THREE.Mesh(
       new THREE.PlaneGeometry(w, h),
-      new THREE.MeshBasicMaterial({ map: tex })
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true })
     );
     mesh.position.set(x, y, z);
-    mesh.userData = userData;
+    mesh.userData = { ...userData, isVRButton: true };
     this.vrInteractiveObjects.push(mesh);
-    this.vrOcularCockpit.add(mesh);
+    parentGroup.add(mesh);
     return mesh;
   }
 
@@ -779,100 +803,175 @@ export class MicroscopeStation {
     this.vrOcularCockpit = new THREE.Group();
     this.vrOcularCockpit.visible = false;
 
-    // 1. Dark Ocular Chamber enclosing player's view like real rubber eyecups
+    this.vrOcularMenu = new THREE.Group();
+    this.vrOcularMenu.visible = false;
+    this.vrOcularMenu.scale.setScalar(0.36);
+
+    // 1. Dark Optical Chamber (completely isolated layout in VR)
     const chamber = new THREE.Mesh(
-      new THREE.SphereGeometry(2.4, 24, 16),
+      new THREE.SphereGeometry(2.5, 24, 16),
       new THREE.MeshBasicMaterial({ color: 0x020617, side: THREE.BackSide })
     );
     this.vrOcularCockpit.add(chamber);
 
     const panelZ = -1.25;
 
-    // 2. Ocular Ring Frame
-    const outerRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.45, 0.51, 48),
-      new THREE.MeshBasicMaterial({ color: 0x0ea5e9, side: THREE.DoubleSide })
+    // 2. Soft Outer Optical Halo + Metallic Bezel + Cyan Precision Ring
+    const haloRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.49, 0.56, 64),
+      new THREE.MeshBasicMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.16, side: THREE.DoubleSide })
     );
-    outerRing.position.set(0, 0.05, panelZ - 0.006);
-    this.vrOcularCockpit.add(outerRing);
+    haloRing.position.set(0, 0.02, panelZ - 0.01);
+    this.vrOcularCockpit.add(haloRing);
 
-    // 3. Live Illuminated Specimen Lens (Main View)
+    const outerBezel = new THREE.Mesh(
+      new THREE.RingGeometry(0.455, 0.49, 64),
+      new THREE.MeshBasicMaterial({ color: 0x1e293b, side: THREE.DoubleSide })
+    );
+    outerBezel.position.set(0, 0.02, panelZ - 0.006);
+    this.vrOcularCockpit.add(outerBezel);
+
+    const innerRim = new THREE.Mesh(
+      new THREE.RingGeometry(0.445, 0.458, 64),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
+    );
+    innerRim.position.set(0, 0.02, panelZ - 0.003);
+    this.vrOcularCockpit.add(innerRim);
+
+    // 3. Live Illuminated Specimen Lens (Main Clean Centerpiece)
     const lensScreen = new THREE.Mesh(
-      new THREE.CircleGeometry(0.45, 48),
+      new THREE.CircleGeometry(0.448, 64),
       new THREE.MeshBasicMaterial({ map: this.displayTexture })
     );
-    lensScreen.position.set(0, 0.05, panelZ);
+    lensScreen.position.set(0, 0.02, panelZ);
     this.vrOcularCockpit.add(lensScreen);
 
-    // 4. Header Info Banner
+    // 4. Sleek Glassmorphic Header Card (Top-Left/Center) + Prominent Exit Button (Top-Right)
     this.vrHeaderCanvas = document.createElement('canvas');
     this.vrHeaderCanvas.width = 1024;
-    this.vrHeaderCanvas.height = 140;
+    this.vrHeaderCanvas.height = 190;
     this.vrHeaderCtx = this.vrHeaderCanvas.getContext('2d');
     this.vrHeaderTex = new THREE.CanvasTexture(this.vrHeaderCanvas);
 
     const headerPlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.15, 0.16),
-      new THREE.MeshBasicMaterial({ map: this.vrHeaderTex })
+      new THREE.PlaneGeometry(0.94, 0.175),
+      new THREE.MeshBasicMaterial({ map: this.vrHeaderTex, transparent: true })
     );
-    headerPlane.position.set(0, 0.62, panelZ);
+    headerPlane.position.set(-0.18, 0.60, panelZ);
     this.vrOcularCockpit.add(headerPlane);
 
-    // 5. Interactive 3D Controls Below Lens (Row 1: Specimen, Stain, Mag, Micrometer, Light)
-    const r1Y = -0.50;
-    this.createVRButtonMesh('🧪 เปลี่ยนสไลด์', -0.52, r1Y, panelZ, 0.24, 0.09, '#0f172a', '#38bdf8', {
+    this.createVRButtonMesh(this.vrOcularCockpit, '✕ ออกจากกล้อง', 0.49, 0.60, panelZ, 0.34, 0.135, '#991b1b', '#fca5a5', {
+      vrOcularAction: 'exit_vr_ocular',
+      name: 'ออกจากกล้องจุลทรรศน์ กลับสู่ห้องเรียน'
+    });
+
+    // 5. Minimal Optical Guide Pill Below Lens
+    const hintCanvas = document.createElement('canvas');
+    hintCanvas.width = 1024;
+    hintCanvas.height = 76;
+    const hctx = hintCanvas.getContext('2d');
+    this.drawRoundedPanel(hctx, 4, 4, 1016, 68, 34, 'rgba(11, 21, 41, 0.90)', 'rgba(56, 189, 248, 0.4)', 3);
+    hctx.fillStyle = '#cbd5e1';
+    hctx.font = 'bold 24px sans-serif';
+    hctx.textAlign = 'center';
+    hctx.textBaseline = 'middle';
+    hctx.fillText('🎮 ยกจอยซ้ายดูเมนูควบคุม • ก้านซ้าย: เลื่อนสไลด์ • ก้านขวา: ปรับโฟกัส • กด B/Y/Grip ออก', 512, 38);
+    const hintPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.16, 0.085),
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(hintCanvas), transparent: true })
+    );
+    hintPlane.position.set(0, -0.52, panelZ);
+    this.vrOcularCockpit.add(hintPlane);
+
+    // 6. VR Joystick Wrist Menu (Attached ONLY to Left VR Controller!)
+    const menuBgCanvas = document.createElement('canvas');
+    menuBgCanvas.width = 960;
+    menuBgCanvas.height = 760;
+    const mctx = menuBgCanvas.getContext('2d');
+    this.drawRoundedPanel(mctx, 8, 8, 944, 744, 42, 'rgba(7, 15, 32, 0.95)', '#38bdf8', 6);
+    mctx.fillStyle = '#38bdf8';
+    mctx.font = 'bold 40px sans-serif';
+    mctx.textAlign = 'center';
+    mctx.fillText('🔬 เมนูควบคุมกล้องจุลทรรศน์', 480, 68);
+    mctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+    mctx.lineWidth = 3;
+    mctx.beginPath();
+    mctx.moveTo(44, 96);
+    mctx.lineTo(916, 96);
+    mctx.stroke();
+
+    const menuBacking = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.18, 0.94),
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(menuBgCanvas), transparent: true, side: THREE.DoubleSide })
+    );
+    menuBacking.position.set(0, 0.04, -0.01);
+    this.vrOcularMenu.add(menuBacking);
+
+    // Row 1 (Specimen, Stain, Magnification)
+    this.createVRButtonMesh(this.vrOcularMenu, '🧪 สไลด์', -0.36, 0.25, 0.008, 0.32, 0.115, '#0f172a', '#38bdf8', {
       vrOcularAction: 'next_specimen',
       name: 'เปลี่ยนสไลด์ตัวอย่างถัดไป'
     });
-    this.createVRButtonMesh('💧 หยดสีย้อม', -0.26, r1Y, panelZ, 0.24, 0.09, '#0f172a', '#a855f7', {
+    this.createVRButtonMesh(this.vrOcularMenu, '💧 สีย้อม', 0.0, 0.25, 0.008, 0.32, 0.115, '#0f172a', '#a855f7', {
       vrOcularAction: 'next_stain',
       name: 'เปลี่ยนสารย้อมสีบนสไลด์'
     });
-    this.createVRButtonMesh('🔍 กำลังขยาย', 0.0, r1Y, panelZ, 0.24, 0.09, '#0f172a', '#0ea5e9', {
+    this.createVRButtonMesh(this.vrOcularMenu, '🔍 กำลังขยาย', 0.36, 0.25, 0.008, 0.32, 0.115, '#0f172a', '#0ea5e9', {
       vrOcularAction: 'cycle_mag',
       name: 'เปลี่ยนกำลังขยายเลนส์ (4x/10x/40x/100x)'
     });
-    this.createVRButtonMesh('📏 ไมโครมิเตอร์', 0.26, r1Y, panelZ, 0.24, 0.09, '#0f172a', '#10b981', {
-      vrOcularAction: 'toggle_micrometer',
-      name: 'เปิด/ปิด ไม้บรรทัดไมโครมิเตอร์'
-    });
-    this.createVRButtonMesh('💡 ไฟส่องสว่าง', 0.52, r1Y, panelZ, 0.24, 0.09, '#0f172a', '#eab308', {
-      vrOcularAction: 'toggle_power',
-      name: 'เปิด/ปิด ไฟกล้องจุลทรรศน์'
-    });
 
-    // 6. Row 2: Focus Controls, Snap Photo & Exit Button
-    const r2Y = -0.62;
-    this.createVRButtonMesh('โฟกัส -10', -0.58, r2Y, panelZ, 0.18, 0.085, '#1e293b', '#64748b', {
+    // Row 2 (Focus Controls)
+    this.createVRButtonMesh(this.vrOcularMenu, 'โฟกัส -10', -0.39, 0.09, 0.008, 0.23, 0.105, '#1e293b', '#64748b', {
       vrOcularAction: 'focus',
       delta: -10,
       name: 'ปรับโฟกัสหยาบ (-10)'
     });
-    this.createVRButtonMesh('โฟกัส -2', -0.38, r2Y, panelZ, 0.18, 0.085, '#1e293b', '#94a3b8', {
+    this.createVRButtonMesh(this.vrOcularMenu, 'โฟกัส -2', -0.13, 0.09, 0.008, 0.23, 0.105, '#1e293b', '#94a3b8', {
       vrOcularAction: 'focus',
       delta: -2,
       name: 'ปรับโฟกัสละเอียด (-2)'
     });
-    this.createVRButtonMesh('โฟกัส +2', -0.18, r2Y, panelZ, 0.18, 0.085, '#1e293b', '#94a3b8', {
+    this.createVRButtonMesh(this.vrOcularMenu, 'โฟกัส +2', 0.13, 0.09, 0.008, 0.23, 0.105, '#1e293b', '#94a3b8', {
       vrOcularAction: 'focus',
       delta: 2,
       name: 'ปรับโฟกัสละเอียด (+2)'
     });
-    this.createVRButtonMesh('โฟกัส +10', 0.02, r2Y, panelZ, 0.18, 0.085, '#1e293b', '#64748b', {
+    this.createVRButtonMesh(this.vrOcularMenu, 'โฟกัส +10', 0.39, 0.09, 0.008, 0.23, 0.105, '#1e293b', '#64748b', {
       vrOcularAction: 'focus',
       delta: 10,
       name: 'ปรับโฟกัสหยาบ (+10)'
     });
-    this.createVRButtonMesh('📸 บันทึกภาพ', 0.25, r2Y, panelZ, 0.23, 0.09, '#14532d', '#22c55e', {
+
+    // Row 3 (Tools: Micrometer, Light, Snap Photo)
+    this.createVRButtonMesh(this.vrOcularMenu, '📏 ไมโครมิเตอร์', -0.36, -0.07, 0.008, 0.32, 0.115, '#0f172a', '#10b981', {
+      vrOcularAction: 'toggle_micrometer',
+      name: 'เปิด/ปิด ไม้บรรทัดไมโครมิเตอร์'
+    });
+    this.createVRButtonMesh(this.vrOcularMenu, '💡 ไฟกล้อง', 0.0, -0.07, 0.008, 0.32, 0.115, '#0f172a', '#eab308', {
+      vrOcularAction: 'toggle_power',
+      name: 'เปิด/ปิด ไฟกล้องจุลทรรศน์'
+    });
+    this.createVRButtonMesh(this.vrOcularMenu, '📸 บันทึกภาพ', 0.36, -0.07, 0.008, 0.32, 0.115, '#14532d', '#22c55e', {
       vrOcularAction: 'snap_photo',
       name: 'บันทึกภาพเซลล์ลงสมุดแล็บ'
     });
-    this.createVRButtonMesh('⬅️ ออกจากกล้อง', 0.54, r2Y, panelZ, 0.29, 0.095, '#991b1b', '#ef4444', {
+
+    // Row 4 (Prominent Full-Width Exit Button on Wrist Menu)
+    this.createVRButtonMesh(this.vrOcularMenu, '⬅️ ออกจากกล้อง (กลับห้องเรียน)', 0, -0.25, 0.008, 0.96, 0.125, '#991b1b', '#fca5a5', {
       vrOcularAction: 'exit_vr_ocular',
       name: 'ออกจากกล้องจุลทรรศน์ กลับสู่ห้องเรียน'
     });
 
     this.scene.add(this.vrOcularCockpit);
+    this.scene.add(this.vrOcularMenu);
+  }
+
+  attachVROcularMenu(controllerGrip) {
+    if (!controllerGrip || !this.vrOcularMenu) return;
+    controllerGrip.add(this.vrOcularMenu);
+    this.vrOcularMenu.position.set(0.03, 0.14, -0.06);
+    this.vrOcularMenu.rotation.set(-0.45, 0.25, 0);
   }
 
   enterVROcularView(camera) {
@@ -890,6 +989,7 @@ export class MicroscopeStation {
 
     this.vrOcularMode = true;
     this.vrOcularCockpit.visible = true;
+    this.vrOcularMenu.visible = true;
     this.updateVROcularHeader();
   }
 
@@ -898,6 +998,7 @@ export class MicroscopeStation {
     if (this.vrOcularCockpit) {
       this.vrOcularCockpit.visible = false;
     }
+    if (this.vrOcularMenu) this.vrOcularMenu.visible = false;
   }
 
   updateVROcularHeader() {
@@ -906,23 +1007,41 @@ export class MicroscopeStation {
     const spData = BIOLOGY_DATA.specimens[this.currentSpecimen];
     const mag = this.currentObjective * 10;
     const focusError = Math.abs(this.focusValue - 50);
-    const focusText = focusError < 3 ? '✓ โฟกัสคมชัดสมบูรณ์' : focusError < 8 ? '⚡ ใกล้ชัดแล้ว' : '⚠️ ภาพเบลอ (ปรับโฟกัส)';
+    const isSharp = focusError < 3;
+    const focusText = isSharp ? '✓ โฟกัสคมชัดสมบูรณ์' : focusError < 8 ? '⚡ ใกล้ชัดแล้ว' : '⚠️ ภาพเบลอ (ปรับโฟกัส)';
     const stainLabel = this.currentStain === 'none' ? 'ไม่ย้อมสี' : this.currentStain === 'iodine' ? 'ไอโอดีน' : 'เมทิลีนบลู';
 
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(0, 0, 1024, 140);
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(4, 4, 1016, 132);
+    ctx.clearRect(0, 0, 1024, 190);
+    this.drawRoundedPanel(ctx, 6, 6, 1012, 178, 28, 'rgba(9, 18, 36, 0.94)', '#38bdf8', 4);
 
     ctx.fillStyle = '#38bdf8';
     ctx.font = 'bold 34px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(spData ? spData.nameTh : 'Microscope View', 512, 48);
+    ctx.fillText(spData ? spData.nameTh : 'Microscope View', 512, 52);
 
-    ctx.fillStyle = focusError < 3 ? '#34d399' : '#fbbf24';
-    ctx.font = 'bold 26px sans-serif';
-    ctx.fillText(`กำลังขยาย ${mag}x | สีย้อม: ${stainLabel} | ${focusText}`, 512, 104);
+    ctx.fillStyle = isSharp ? '#34d399' : '#fbbf24';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.fillText(`กำลังขยาย ${mag}x  |  สีย้อม: ${stainLabel}  |  ${focusText}`, 512, 98);
+
+    // Live Focus Clarity Progress Bar
+    const barX = 112;
+    const barY = 128;
+    const barW = 800;
+    const barH = 24;
+    this.drawRoundedPanel(ctx, barX, barY, barW, barH, 12, '#0f172a', '#334155', 2);
+
+    // Optimal green center zone (47..53)
+    const zoneLeft = barX + 0.44 * barW;
+    ctx.fillStyle = 'rgba(16, 185, 129, 0.35)';
+    ctx.fillRect(zoneLeft, barY + 2, 0.12 * barW, barH - 4);
+
+    // Needle position
+    const norm = Math.max(0, Math.min(1, this.focusValue / 100));
+    const needleX = barX + norm * barW;
+    ctx.fillStyle = isSharp ? '#10b981' : '#f59e0b';
+    ctx.beginPath();
+    ctx.arc(needleX, barY + barH / 2, 13, 0, Math.PI * 2);
+    ctx.fill();
 
     this.vrHeaderTex.needsUpdate = true;
   }

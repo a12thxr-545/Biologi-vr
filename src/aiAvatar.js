@@ -54,7 +54,7 @@ export class AIAvatar {
     this.adviceIndex = 0;
     this.talkTimer = 0;
     this.targetYaw = 0;
-    this.currentMessage = 'สวัสดีครับ! ผม ดร.ไบโอ (AI ผู้ช่วยห้องเรียน) คลิกที่ผมเพื่อรับคำแนะนำการทดลองได้เลยครับ';
+    this.currentMessage = 'สวัสดีครับ! ผม ดร.ไบโอ เริ่มแรกเดินไปหยิบอุปกรณ์จากโต๊ะเบิกอุปกรณ์ด้านหน้าขวา มาวางบนโต๊ะทดลองก่อนนะครับ';
 
     this.tagData = {
       isAIAvatar: true,
@@ -395,7 +395,17 @@ export class AIAvatar {
     return bestDist < 3.6 ? best : null;
   }
 
-  getContextualAdvice(playerPos, questManager) {
+  setGuidanceHint(message) {
+    if (!message || this.talkTimer > 0.5) return;
+    this.currentMessage = message;
+    this.updateSpeechBubble('🤖 ดร.ไบโอ (คำแนะนำการทดลอง)', message);
+  }
+
+  getContextualAdvice(playerPos, questManager, setupManager) {
+    if (setupManager && !setupManager.isAllPlaced()) {
+      return setupManager.getGuidanceText();
+    }
+
     const station = this.getNearestStation(playerPos);
     const pendingTask = questManager?.tasks?.find(t => !t.done);
 
@@ -468,13 +478,13 @@ export class AIAvatar {
     sound.playClick();
   }
 
-  interact(playerPos, questManager) {
+  interact(playerPos, questManager, setupManager) {
     if (playerPos) {
       const dx = playerPos.x - this.basePosition.x;
       const dz = playerPos.z - this.basePosition.z;
       this.targetYaw = Math.atan2(dx, dz);
     }
-    const advice = this.getContextualAdvice(playerPos, questManager);
+    const advice = this.getContextualAdvice(playerPos, questManager, setupManager);
     this.showReply(advice);
     return advice;
   }

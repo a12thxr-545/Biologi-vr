@@ -17,8 +17,14 @@ export class OsmosisStation {
 
     this.interactiveObjects = [];
     this.waterParticles = [];
+    this.isPlaced = true;
 
     this.initStation();
+  }
+
+  setPlaced(placed) {
+    this.isPlaced = placed;
+    this.group.visible = placed;
   }
 
   initStation() {
@@ -414,6 +420,7 @@ export class OsmosisStation {
   }
 
   update(time, delta = 0.016) {
+    if (!this.isPlaced) return;
     const tData = BIOLOGY_DATA.tonicity[this.activeTonicity];
     const step = delta * 60;
 

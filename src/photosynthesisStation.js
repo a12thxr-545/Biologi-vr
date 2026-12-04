@@ -32,8 +32,17 @@ export class PhotosynthesisStation {
     this.bubbles = [];
 
     this.interactiveObjects = [];
+    this.isPlaced = true;
 
     this.initStation();
+  }
+
+  setPlaced(placed) {
+    this.isPlaced = placed;
+    this.group.visible = placed;
+    if (this.spotLight) {
+      this.spotLight.intensity = (placed && this.lampOn) ? 1.8 : 0;
+    }
   }
 
   initStation() {
@@ -444,6 +453,7 @@ export class PhotosynthesisStation {
   }
 
   update(time, delta = 0.016) {
+    if (!this.isPlaced) return;
     const rate = this.getCurrentRate();
     if (rate > 0) {
       const interval = 60 / rate;

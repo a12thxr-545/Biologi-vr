@@ -26,8 +26,14 @@ export class BloodTypingStation {
     };
 
     this.interactiveObjects = [];
+    this.isPlaced = true;
 
     this.initStation();
+  }
+
+  setPlaced(placed) {
+    this.isPlaced = placed;
+    this.group.visible = placed;
   }
 
   initStation() {
