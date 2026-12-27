@@ -74,7 +74,7 @@ export class HandsOn {
           return;
         }
         // Menus and the eyepiece view come first; never grab through them
-        if (app.vrPanels?.isOpen || app.microStation.vrOcularMode) return;
+        if (app.looseProps?.held || app.vrPanels?.isOpen || app.microStation.vrOcularMode) return;
         const found = this.find(this.controllerRay(controller), 10);
         if (!found || this.distanceTo(found.station) > VR_REACH) return;
         this.begin(found, { controller });
@@ -119,7 +119,7 @@ export class HandsOn {
       if (!this.app.findInteractiveAncestor(hit.object)) continue;
       for (let node = hit.object; node; node = node.parent) {
         for (const station of this.stations) {
-          const item = station.isPlaced && station.grabbables?.find(g => g.object === node);
+          const item = station.isPlaced && !station.onFire && station.grabbables?.find(g => g.object === node);
           if (item && (!item.enabled || item.enabled())) return { station, item };
         }
       }
@@ -139,6 +139,7 @@ export class HandsOn {
     const grab = { ...found, ...extra, moved: 0 };
     const p = this.locate(extra.controller ? this.ray : this.screenRay(), grab);
     if (!p) return;
+    this.app.wellness?.touch(found.station);
     if (found.item.sticky) {
       this.held = grab;
       this.held.last = p;
@@ -281,7 +282,7 @@ export class HandsOn {
     const canvas = this.app.renderer.domElement;
     if (e.target !== canvas || this.app.renderer.xr.isPresenting || this.app.isLookingThroughEyepiece) return;
     if (document.querySelector('#quiz-modal:not(.hidden), #lab-notebook-modal:not(.hidden), #ai-dialogue-panel:not(.hidden)')) return;
-    if (e.button > 0) return;
+    if (e.button > 0 || this.app.looseProps?.held) return;
     if (this.held) {
       e.stopImmediatePropagation();
       e.preventDefault();

@@ -1,10 +1,14 @@
 import * as THREE from 'three';
 import { compact } from './models/compact.js';
-import { addContactShadow } from './visualRealism.js';
+import { OBSTACLES } from './collision.js';
+import { edgeShade, floorShade, paintedWall, terrazzo, dressFloor, dressWall, dressCeiling } from './textures.js';
+import { sunShafts, panesOf } from './sunShafts.js';
+import { addContactShadow, lampHalos } from './visualRealism.js';
 import { buildLabProps } from './labProps.js';
 import { mat, chrome, steel, darkSteel, rubber, put, rbox, cylinder, sphere, lathe, tube, canvasTexture } from './models/kit.js';
 import { beaker, reagentBottle } from './models/vessels.js';
-import { labBench, faucet, skeleton, specimenCabinet, windowUnit, wallClock } from './models/furniture.js';
+import { book, laptop, mug, pen, marker, boardEraser, labNotebook, framedPoster, loose } from './models/props.js';
+import { labBench, faucet, skeleton, specimenCabinet, windowUnit, openWall, wallClock } from './models/furniture.js';
 
 export class ClassroomScene {
   constructor(scene) {
@@ -23,13 +27,13 @@ export class ClassroomScene {
         ]
       },
       {
-        title: 'ดอกไม้ หัวใจ และ DNA',
+        title: 'พลังงานในอาหาร หัวใจ และ DNA',
         sub: 'สรุปก่อนลงมือทำปฏิบัติการ',
         notes: [
-          '• ดอกไม้: เรณูตกบนยอดเกสรตัวเมีย -> ปฏิสนธิในออวุล -> รังไข่เป็นผล',
+          '• พลังงานในอาหาร (kcal) = มวลน้ำ (g) x อุณหภูมิที่เพิ่ม (°C) / 1000',
           '• หัวใจ: ห้องบนขวา -> ล่างขวา -> ปอด -> บนซ้าย -> ล่างซ้าย -> เอออร์ตา',
           '• สกัด DNA: บด -> สลายเยื่อหุ้ม -> กรอง -> ตกตะกอนด้วยแอลกอฮอล์เย็น',
-          '• ใช้มีดผ่าตัดอย่างระวัง หันคมออกจากตัวเสมอ'
+          '• ใช้ไฟ: ย้ายหนังสือและของติดไฟออกห่างตะเกียงก่อนจุดเสมอ'
         ]
       },
       {
@@ -39,7 +43,8 @@ export class ClassroomScene {
           '• สวมเสื้อกาวน์ แว่นตานิรภัย และถุงมือตลอดเวลาทำการทดลอง',
           '• ตรวจสายแก๊สและปิดวาล์วทุกครั้งก่อนออกจากห้องแล็บ',
           '• สารเคมีหก -> ใช้ชุด Spill Kit และแจ้งผู้ดูแลแล็บทันที',
-          '• สารเข้าตา -> ล้างตาที่ Eyewash Station อย่างน้อย 15 นาที'
+          '• ไฟไหม้ -> ถังดับเพลิงอยู่ผนังหลังห้อง ฉีดที่ฐานไฟแล้วส่ายไปมา',
+          '• ล้างมือก่อนและหลังทำการทดลองทุกครั้ง'
         ]
       }
     ];
@@ -122,54 +127,8 @@ export class ClassroomScene {
   }
 
   createFloorTexture() {
-    const canvas = document.createElement('canvas');
-    canvas.width = 512;
-    canvas.height = 512;
-    const ctx = canvas.getContext('2d');
-
-    // 4×4 grid of 30 cm laboratory vinyl tiles with grout joints
-    const tile = 128;
-    for (let ty = 0; ty < 4; ty++) {
-      for (let tx = 0; tx < 4; tx++) {
-        const shade = 218 + Math.floor(Math.random() * 14);
-        ctx.fillStyle = `rgb(${shade}, ${shade + 2}, ${shade + 1})`;
-        ctx.fillRect(tx * tile, ty * tile, tile, tile);
-
-        // Faint vinyl marbling
-        for (let i = 0; i < 90; i++) {
-          ctx.fillStyle = Math.random() > 0.5
-            ? 'rgba(255, 255, 255, 0.20)'
-            : 'rgba(120, 128, 132, 0.10)';
-          ctx.fillRect(
-            tx * tile + Math.random() * tile,
-            ty * tile + Math.random() * tile,
-            1.5,
-            1.5
-          );
-        }
-      }
-    }
-
-    // Grout joints
-    ctx.strokeStyle = '#a9aeac';
-    ctx.lineWidth = 4;
-    for (let i = 0; i <= 4; i++) {
-      ctx.beginPath();
-      ctx.moveTo(i * tile, 0);
-      ctx.lineTo(i * tile, 512);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(0, i * tile);
-      ctx.lineTo(512, i * tile);
-      ctx.stroke();
-    }
-
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.wrapS = THREE.RepeatWrapping;
-    texture.wrapT = THREE.RepeatWrapping;
-    texture.repeat.set(8, 8); // 32 tiles across a 16 m floor ≈ 50 cm tiles
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.anisotropy = 8;
+    const texture = terrazzo();
+    texture.repeat.set(6.667, 6.667); // four 60 cm tiles to a 2.4 m repeat
     return texture;
   }
 
@@ -212,9 +171,12 @@ export class ClassroomScene {
     const floorGeo = new THREE.PlaneGeometry(16, 16);
     const floorMat = new THREE.MeshStandardMaterial({
       map: this.createFloorTexture(),
-      roughness: 0.3,
-      metalness: 0.04
+      roughness: 0.28,
+      metalness: 0.02,
+      aoMap: floorShade(16, OBSTACLES.classroom),
+      aoMapIntensity: 0.95
     });
+    dressFloor(floorMat, 6.667);
     this.floor = new THREE.Mesh(floorGeo, floorMat);
     this.floor.rotation.x = -Math.PI / 2;
     this.floor.receiveShadow = true;
@@ -227,15 +189,19 @@ export class ClassroomScene {
       map: this.createCeilingTexture(),
       color: 0xffffff,
       roughness: 0.92,
-      emissive: 0x6d727a
+      emissive: 0x565a5e,
+      aoMap: edgeShade(),
+      aoMapIntensity: 0.8
     });
+    dressCeiling(ceilMat, 24);
     const ceiling = new THREE.Mesh(ceilGeo, ceilMat);
     ceiling.position.y = 3.8;
     ceiling.rotation.x = Math.PI / 2;
     this.group.add(ceiling);
 
     // Walls (Lab-grade washable paint with grey skirting)
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0xe9edef, roughness: 0.82 });
+    const wallMat = new THREE.MeshStandardMaterial({ map: paintedWall(), roughness: 0.82, aoMap: edgeShade(), aoMapIntensity: 0.9 });
+    dressWall(wallMat, 16, 3.8);
 
     // Front Wall (Z = -7.5)
     const frontWall = new THREE.Mesh(new THREE.PlaneGeometry(16, 3.8), wallMat);
@@ -249,7 +215,8 @@ export class ClassroomScene {
     this.group.add(backWall);
 
     // Left Wall with Windows (X = -7.5)
-    const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(16, 3.8), wallMat);
+    // Real openings, so the view and the sun come through
+    const leftWall = openWall(16, 3.8, [-4.2, 0, 4.2].map(z => [-z, 0.2, 2.76, 2.16]), wallMat);
     leftWall.position.set(-7.5, 1.9, 0);
     leftWall.rotation.y = Math.PI / 2;
     this.group.add(leftWall);
@@ -259,6 +226,9 @@ export class ClassroomScene {
     rightWall.position.set(7.5, 1.9, 0);
     rightWall.rotation.y = -Math.PI / 2;
     this.group.add(rightWall);
+
+    // The shell keeps the sun out everywhere but the windows
+    [ceiling, leftWall, backWall].forEach(m => (m.userData.blocksSun = true));
 
     // Vinyl cove skirting along all walls
     const bbMat = new THREE.MeshStandardMaterial({ color: 0xaeb6bc, roughness: 0.5 });
@@ -295,13 +265,14 @@ export class ClassroomScene {
     // Marker tray, pens with caps and a felt eraser
     put(boardGroup, rbox(5.6, 0.025, 0.14, 0.01), alu, 0, -1.07, 0.08);
     put(boardGroup, rbox(5.6, 0.035, 0.012, 0.005), alu, 0, -1.055, 0.148);
-    [0x1d4ed8, 0xdc2626, 0x0f172a, 0x0f766e].forEach((color, idx) => {
-      const x = -0.55 + idx * 0.2;
-      put(boardGroup, cylinder(0.014, 0.014, 0.11, 14), mat(0xf1f5f9, 0.35), x, -1.043, 0.085).rotation.z = Math.PI / 2;
-      put(boardGroup, cylinder(0.016, 0.016, 0.045, 14), mat(color, 0.35), x + 0.07, -1.043, 0.085).rotation.z = Math.PI / 2;
+    [[0x1d4ed8, 'น้ำเงิน'], [0xdc2626, 'แดง'], [0x0f172a, 'ดำ'], [0x0f766e, 'เขียว']].forEach(([color, thai], idx) => {
+      const m = loose(marker(color), `ปากกาไวท์บอร์ดสี${thai}`, 'ปิดฝาทุกครั้ง หมึกจะได้ไม่แห้ง');
+      m.position.set(-0.55 + idx * 0.2, -1.0575, 0.085);
+      boardGroup.add(m);
     });
-    put(boardGroup, rbox(0.16, 0.03, 0.065, 0.012), mat(0x334155, 0.5), 0.48, -1.032, 0.085);
-    put(boardGroup, rbox(0.16, 0.018, 0.065, 0.006), mat(0x94a3b8, 0.95), 0.48, -1.052, 0.085);
+    const eraser = loose(boardEraser(), 'แปรงลบกระดาน', 'ลบเบา ๆ ทางเดียวกัน ผงหมึกจะไม่ฟุ้ง', { flat: true });
+    eraser.position.set(0.42, -1.0575, 0.082);
+    boardGroup.add(eraser);
 
     // Chalkboard Canvas Surface
     this.chalkCanvas = document.createElement('canvas');
@@ -436,21 +407,45 @@ export class ClassroomScene {
       put(deskGroup, rbox(0.06, 0.72, 0.06, 0.015), darkSteel(), x, -0.385, z);
     });
 
-    // Laptop, books, mug with pens
-    const shell = mat(0x9aa2ac, 0.3, 0.8);
-    put(deskGroup, rbox(0.34, 0.016, 0.23, 0.007), shell, 0.02, 0.037, -0.05);
-    put(deskGroup, rbox(0.29, 0.003, 0.11, 0.001), rubber(), 0.02, 0.046, -0.08);
-    const lid = put(deskGroup, rbox(0.34, 0.23, 0.01, 0.004), shell, 0.02, 0.145, 0.095);
-    lid.rotation.x = 0.3;
-    [[0x0284c7, 0], [0xb91c1c, 1], [0x15803d, 2]].forEach(([color, i]) => {
-      const book = put(deskGroup, rbox(0.25 - i * 0.015, 0.032, 0.18, 0.006), mat(color, 0.6), -0.52, 0.044 + i * 0.033, 0.06);
-      book.rotation.y = i * 0.14;
-      put(deskGroup, rbox(0.235 - i * 0.015, 0.022, 0.004, 0.001), mat(0xf8f4e8, 0.8), -0.52, 0.044 + i * 0.033, -0.029).rotation.y = i * 0.14;
+    // The teacher sits behind the desk, so its things face the board
+    const top = 0.0275;
+    const set = (model, x, z, turn = Math.PI) => {
+      model.position.set(x, top, z);
+      model.rotation.y = turn;
+      deskGroup.add(model);
+      return model;
+    };
+    set(loose(laptop((ctx, w, h) => {
+      const sky = ctx.createLinearGradient(0, 0, w, h);
+      sky.addColorStop(0, '#0f3d4c');
+      sky.addColorStop(1, '#0b1f33');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#e6f6f4';
+      ctx.font = 'bold 40px sans-serif';
+      ctx.fillText('แผนการสอนวันนี้', 40, 76);
+      ctx.font = '26px sans-serif';
+      ['1. กล้องจุลทรรศน์', '2. เผาอาหารวัดพลังงาน และผ่าหัวใจหมู', '3. สกัด DNA จากกล้วย', '4. ปอดหมูและกบ'].forEach((t, i) => ctx.fillText(t, 48, 138 + i * 46));
+      ctx.fillStyle = '#2dd4bf';
+      ctx.fillRect(40, 340, w * 0.55, 10);
+      ctx.fillStyle = 'rgba(255,255,255,0.2)';
+      ctx.fillRect(40 + w * 0.55, 340, w * 0.3, 10);
+    }), 'โน้ตบุ๊กครู', 'เปิดแผนการสอนวันนี้ค้างไว้'), 0.05, -0.06, 0.1);
+    let y = 0;
+    [['ชีววิทยา', 'ม.ปลาย เล่ม 1', 0x0369a1, 0.036], ['พันธุศาสตร์', 'ยีนและโครโมโซม', 0x9f1239, 0.03], ['กายวิภาคสัตว์', 'คู่มือปฏิบัติการ', 0x166534, 0.026]].forEach(([title, sub, color, h], i) => {
+      const b = book({ title, sub, color, h, w: 0.19 - i * 0.008, d: 0.26 - i * 0.012 });
+      set(loose(b, `หนังสือ${title}`, sub, { flat: true }), -0.52, 0.04, 0.2 - i * 0.17).position.y = top + y;
+      y += h + 0.0006;
     });
-    put(deskGroup, lathe([[0.0001, 0], [0.038, 0], [0.042, 0.1], [0.036, 0.1], [0.033, 0.01]]), mat(0xf4f6f7, 0.25), 0.45, 0.028, -0.2);
-    put(deskGroup, new THREE.TorusGeometry(0.025, 0.007, 8, 18), mat(0xf4f6f7, 0.25), 0.492, 0.08, -0.2);
-    [0x2563eb, 0xdc2626, 0x111827].forEach((color, i) => {
-      put(deskGroup, cylinder(0.0045, 0.0045, 0.15, 8), mat(color, 0.4), 0.44 + i * 0.01, 0.135, -0.2).rotation.z = (i - 1) * 0.15;
+    const notes = labNotebook(0.17, 0.23);
+    set(loose(notes, 'สมุดบันทึกของครู', 'จดผลทันทีที่เห็น อย่ารอจำ', { flat: true }), -0.24, 0.2, 0.12);
+    const cup = set(loose(mug(), 'แก้วใส่ปากกา', 'แก้วนี้ใส่ปากกา ห้ามใส่น้ำดื่มในห้องแล็บ', { glass: true }), 0.47, 0.18, -0.6);
+    [[0x2563eb, 'น้ำเงิน'], [0xdc2626, 'แดง'], [0x111827, 'ดำ']].forEach(([color, thai], i) => {
+      const p = loose(pen(color), `ปากกา${thai}`, 'เขียนบันทึกการทดลองด้วยปากกา ไม่ใช้ดินสอ', { holder: cup });
+      const a = i * 2.1;
+      p.position.set(Math.cos(a) * 0.012, 0.078, Math.sin(a) * 0.012);
+      p.rotation.set(Math.sin(a) * 0.16, 0, -Math.PI / 2 - Math.cos(a) * 0.16);
+      cup.add(p);
     });
 
     this.group.add(deskGroup);
@@ -516,35 +511,8 @@ export class ClassroomScene {
   }
 
   createWindows() {
-    const view = canvasTexture(512, 384, ctx => {
-      const sky = ctx.createLinearGradient(0, 0, 0, 260);
-      sky.addColorStop(0, '#9cc4e4');
-      sky.addColorStop(1, '#e8f2f8');
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, 512, 384);
-      ctx.fillStyle = '#b9c4cc';
-      [[20, 170, 140, 120], [330, 190, 165, 100]].forEach(([x, y, w, h]) => {
-        ctx.fillRect(x, y, w, h);
-        ctx.fillStyle = '#7f97a8';
-        for (let wx = x + 12; wx < x + w - 14; wx += 26) {
-          for (let wy = y + 14; wy < y + h - 20; wy += 30) ctx.fillRect(wx, wy, 14, 18);
-        }
-        ctx.fillStyle = '#b9c4cc';
-      });
-      ['#5f8a5c', '#6f9b68', '#83ad74'].forEach((color, layer) => {
-        ctx.fillStyle = color;
-        for (let i = 0; i < 9; i++) {
-          ctx.beginPath();
-          ctx.arc(i * 66 + layer * 22, 290 + layer * 16 + (i % 2) * 14, 46 - layer * 8, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      });
-      ctx.fillStyle = '#9fb58f';
-      ctx.fillRect(0, 338, 512, 46);
-    });
-
     [-4.2, 0, 4.2].forEach(z => {
-      const win = windowUnit(2.8, 2.2, view);
+      const win = windowUnit(2.8, 2.2);
       win.position.set(-7.44, 2.1, z);
       win.rotation.y = Math.PI / 2;
       this.group.add(win);
@@ -562,14 +530,12 @@ export class ClassroomScene {
     const bones = skeleton();
     bones.position.set(6.2, 0, -6.2);
     bones.rotation.y = -0.6;
-    bones.userData = { isSkeleton: true, name: 'หุ่นจำลองโครงกระดูกมนุษย์ (คลิกเพื่อศึกษา)' };
     addContactShadow(bones, 1.0, 1.0, 0.012, 0.28);
-    this.interactiveObjects.push(bones);
     this.group.add(bones);
 
     // 3. Educational posters on walls
-    this.createPoster(new THREE.Vector3(7.47, 2.2, 2.0), -Math.PI / 2, 'เซลล์สัตว์ (Animal Cell)');
-    this.createPoster(new THREE.Vector3(-2.8, 2.2, 7.47), Math.PI, 'เซลล์พืช (Plant Cell)');
+    this.createPoster(new THREE.Vector3(7.495, 2.1, 2.0), -Math.PI / 2, 'เซลล์สัตว์ (Animal Cell)');
+    this.createPoster(new THREE.Vector3(-2.0, 2.2, 7.495), Math.PI, 'เซลล์พืช (Plant Cell)');
   }
 
   createPoster(pos, rotY, title) {
@@ -628,7 +594,9 @@ export class ClassroomScene {
     notes.forEach((line, i) => ctx.fillText(line, 48, 610 + i * 38));
 
     const tex = new THREE.CanvasTexture(canvas);
-    const poster = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.8), new THREE.MeshBasicMaterial({ map: tex }));
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    const poster = framedPoster(tex, 1.0, 1.5);
     poster.position.copy(pos);
     poster.rotation.y = rotY;
     this.group.add(poster);
@@ -636,25 +604,35 @@ export class ClassroomScene {
 
   setupLighting() {
     // 1. Natural classroom hemisphere light (sky light + floor bounce)
-    const hemiLight = new THREE.HemisphereLight(0xfdf8ee, 0x6b625a, 0.7);
+    const hemiLight = new THREE.HemisphereLight(0xf4f7fb, 0xa79c8e, 1.3);
     this.group.add(hemiLight);
 
     // 2. Sunlight through the left windows (optimized static shadow caster)
-    const sunLight = new THREE.DirectionalLight(0xfff0db, 1.65);
-    sunLight.position.set(-10, 7, 3);
+    const sunLight = new THREE.DirectionalLight(0xffe6c0, 4.2);
+    sunLight.position.set(-13, 12, 11);
+    sunLight.target.position.set(-1, 0, 0);
+    this.group.add(sunLight.target);
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.width = 2048;
     sunLight.shadow.mapSize.height = 2048;
     sunLight.shadow.camera.near = 1;
-    sunLight.shadow.camera.far = 25;
-    sunLight.shadow.camera.left = -8;
-    sunLight.shadow.camera.right = 8;
-    sunLight.shadow.camera.top = 8;
-    sunLight.shadow.camera.bottom = -8;
+    sunLight.shadow.camera.far = 38;
+    sunLight.shadow.camera.left = -11;
+    sunLight.shadow.camera.right = 11;
+    sunLight.shadow.camera.top = 11;
+    sunLight.shadow.camera.bottom = -11;
     sunLight.shadow.bias = -0.0004;
     sunLight.shadow.normalBias = 0.02;
     this.sunLight = sunLight;
     this.group.add(sunLight);
+
+    // Lit air behind the glass
+    this.shafts = sunShafts(
+      [-4.2, 0, 4.2].flatMap(z => panesOf(-7.42, 2.1, z, 2.76, 2.16, 'z')),
+      new THREE.Vector3(1, 0, 0),
+      sunLight.target.position.clone().sub(sunLight.position).normalize()
+    );
+    this.group.add(this.shafts);
 
     // 3. Recessed 600×600 LED ceiling panels (4000K neutral lab light)
     const panelMat = new THREE.MeshStandardMaterial({
@@ -679,13 +657,23 @@ export class ClassroomScene {
       });
     });
 
+    this.group.add(lampHalos([-4.2, 0, 4.2].flatMap(x => [-4.6, 0, 4.6].map(z => [x, z])), 3.748, 2.3));
+
     // 4. Soft central classroom fill light
-    const centerFill = new THREE.PointLight(0xfff8ee, 0.45, 14, 1.2);
+    const centerFill = new THREE.PointLight(0xfff8ee, 1.6, 14, 1.2);
     centerFill.position.set(0, 3.5, 0);
+    this.fillLight = centerFill; // borrowed by a table fire, see fire.js
+    centerFill.castShadow = true; // switched off in a headset, see main.js
+    centerFill.shadow.mapSize.set(512, 512);
+    centerFill.shadow.camera.near = 0.08;
+    centerFill.shadow.bias = -0.004;
+    centerFill.shadow.normalBias = 0.03;
+    centerFill.shadow.radius = 7;
     this.group.add(centerFill);
   }
 
   update(time) {
+    this.shafts.userData.tick(time);
     const hands = this.clock?.userData.hands;
     if (!hands) return;
     const now = new Date();

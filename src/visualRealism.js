@@ -100,6 +100,60 @@ export function setupRealisticRendering(renderer, scene, options = {}) {
 }
 
 /**
+ * Photograph the finished room into a reflection probe, so metal, glass and
+ * polished floors mirror the real windows and lamps instead of a stock studio.
+ */
+export function bakeRoomProbe(renderer, scene, height = 1.7) {
+  const target = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
+  const camera = new THREE.CubeCamera(0.1, 140, target);
+  camera.position.set(0, height, 0);
+  camera.updateMatrixWorld(true);
+  // Small things vanish in a blurred reflection, so leave them out: far fewer shaders to build
+  const hidden = [];
+  const ball = new THREE.Sphere();
+  scene.traverseVisible(o => {
+    if (!o.isMesh && !o.isPoints) return;
+    if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+    ball.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld);
+    if (!(ball.radius > 0.45) || o.material.transparent) hidden.push(o);
+  });
+  hidden.forEach(o => o.layers.disable(0));
+  const xr = renderer.xr.enabled;
+  renderer.xr.enabled = false;
+  camera.update(renderer, scene);
+  hidden.forEach(o => o.layers.enable(0));
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const probe = pmrem.fromCubemap(target.texture);
+  pmrem.dispose();
+  target.dispose();
+  renderer.xr.enabled = xr;
+  return probe.texture;
+}
+
+/** Light spilling onto the ceiling around each lamp, so the panels read as glowing. */
+export function lampHalos(spots, y, width, depth = width, color = 0xdfeaff, strength = 0.34) {
+  const plane = new THREE.PlaneGeometry(width, depth).rotateX(Math.PI / 2);
+  const mesh = new THREE.InstancedMesh(plane, new THREE.ShaderMaterial({
+    uniforms: { color: { value: new THREE.Color(color) }, strength: { value: strength } },
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
+    fragmentShader: `
+      uniform vec3 color; uniform float strength; varying vec2 vUv;
+      void main() {
+        float a = max(1.0 - length(vUv - 0.5) * 2.0, 0.0);
+        gl_FragColor = vec4(color * a * a * strength, 1.0);
+      }`
+  }), spots.length);
+  const m = new THREE.Matrix4();
+  spots.forEach(([x, z], i) => mesh.setMatrixAt(i, m.makeTranslation(x, y, z)));
+  mesh.frustumCulled = false;
+  mesh.raycast = () => {};
+  mesh.renderOrder = 3;
+  mesh.userData.noShadow = true;
+  return mesh;
+}
+
+/**
  * Per-material IBL balance. Called after the scene is built, once.
  * Metals get strong reflections, matte surfaces get only a soft ambient lift.
  */
@@ -150,7 +204,7 @@ export function enableStaticShadows(root) {
     // Room shells (walls, floor, ceiling) and huge props never cast, otherwise
     // they block the window daylight entirely.
     const isRoomShell = !obj.userData?.merged && (size.x > 5 || size.z > 5 || size.y > 3.2);
-    obj.castShadow = !isRoomShell;
+    obj.castShadow = !isRoomShell || Boolean(obj.userData?.blocksSun);
   });
 }
 

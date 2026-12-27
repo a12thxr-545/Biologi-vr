@@ -2,10 +2,12 @@ import * as THREE from 'three';
 import { VRButton } from './vrButton.js';
 
 import { ClassroomScene } from './labScene.js';
+import { Outdoors } from './outdoors.js';
+import { LooseProps } from './looseProps.js';
 import { RealLabRoom } from './realLabRoom.js';
 import { MicroscopeStation } from './microscopeStation.js';
 import { addStationButtons } from './vrStationButtons.js';
-import { FlowerStation } from './flowerStation.js';
+import { BurnStation } from './burnStation.js';
 import { HeartStation } from './heartStation.js';
 import { DnaStation } from './dnaStation.js';
 import { LungStation, LUNG_CONDITIONS } from './lungStation.js';
@@ -22,10 +24,14 @@ import { labQuest } from './labQuest.js';
 import {
   setupRealisticRendering,
   tuneMaterials,
+  bakeRoomProbe,
   enableStaticShadows,
   PerfHUD
 } from './visualRealism.js';
 import { fx } from './effects.js';
+import { flames } from './flames.js';
+import { FireSystem } from './fire.js';
+import { Wellness } from './wellness.js';
 import { MissionHUD } from './hud.js';
 import { enrichMaterials } from './textures.js';
 
@@ -57,7 +63,10 @@ class BioVerseApp {
     this.initControls();
     this.initUI();
     this.hud = new MissionHUD(this);
-    this.handsOn = new HandsOn(this, [this.frogStation, this.lungStation, this.flowerStation, this.heartStation, this.dnaStation]);
+    this.handsOn = new HandsOn(this, [this.frogStation, this.lungStation, this.burnStation, this.heartStation, this.dnaStation]);
+    this.looseProps.listenVR(this.vrControls);
+    this.fire = new FireSystem(this);
+    this.wellness.start();
     this.animate(0);
 
     // Exposed for debugging / automated checks (does not affect runtime).
@@ -74,7 +83,7 @@ class BioVerseApp {
     this.scene.add(this.cameraDolly);
 
     // Human Eyes Perspective Camera (FOV 70° natural human field of view)
-    this.camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 100);
+    this.camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 140);
     this.camera.rotation.order = 'YXZ';
     this.updateCameraTransform();
     this.cameraDolly.add(this.camera);
@@ -110,9 +119,8 @@ class BioVerseApp {
     this.renderer.xr.addEventListener('sessionstart', () => {
       // Use 1.0 pixel ratio in VR to avoid heavy GPU supersampling
       this.renderer.setPixelRatio(1.0);
-      // Quest has far less fill-rate: drop the static shadow map to 1024.
-      this.classroomScene?.setShadowMapSize(1024);
-      this.labRoom?.setShadowMapSize(1024);
+      // Quest has far less fill-rate: a smaller sun shadow and none from the lamps
+      this.setShadowQuality(false);
       document.body.classList.add('vr-session');
       document.body.classList.remove('microscope-mode');
       this.isLookingThroughEyepiece = false;
@@ -120,6 +128,8 @@ class BioVerseApp {
       // Start the headset where the desktop player was standing
       this.cameraDolly.position.set(this.playerPosition.x, 0, this.playerPosition.z);
       this.handsOn?.putBack();
+      this.looseProps?.sendHome();
+      this.renderer.domElement.style.filter = '';
       this.vrButtonRows?.forEach(row => (row.visible = true));
       this.setupManager?.attachHeldTo(this.vrControls?.grips?.right || this.camera, true);
       this.vrControls?.refreshAudioLabel();
@@ -131,11 +141,11 @@ class BioVerseApp {
 
     this.renderer.xr.addEventListener('sessionend', () => {
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-      this.classroomScene?.setShadowMapSize(2048);
-      this.labRoom?.setShadowMapSize(2048);
+      this.setShadowQuality(true);
       this.refreshShadowsSoon(150);
       document.body.classList.remove('vr-session');
       this.handsOn?.putBack();
+      this.looseProps?.sendHome();
       this.vrButtonRows?.forEach(row => (row.visible = false));
       // Hand the headset's spot back to the desktop camera and undo the dolly
       const bounds = this.activeRoomBounds();
@@ -189,7 +199,7 @@ class BioVerseApp {
     const frog = this.frogStation;
     const lungs = this.lungStation;
     return [
-      ...[this.flowerStation, this.heartStation, this.dnaStation].map(st => addStationButtons(st, [again(st)])),
+      ...[this.burnStation, this.heartStation, this.dnaStation].map(st => addStationButtons(st, [again(st)])),
       addStationButtons(frog, [
         again(frog),
         ['🐸 หยิบคืน', () => this.takeFrogBack()],
@@ -221,11 +231,15 @@ class BioVerseApp {
     this.labRoom.setClassroomActive(true);
     this.labRoom.setVisible(false);
 
+    // The campus outside the windows of whichever room is in use
+    this.outdoors = new Outdoors(this.scene);
+    this.outdoors.face(-7.5, 0, -Math.PI / 2);
+
     // 2. Station 1: Compound Microscope on Front-Left Pod (-2.2, 0.81, -2.4)
     this.microStation = new MicroscopeStation(this.scene, new THREE.Vector3(-2.2, 0.81, -2.4));
 
-    // 3-5. Hands-on experiments: flower, pig heart and banana DNA
-    this.flowerStation = new FlowerStation(this.scene, new THREE.Vector3(2.2, 0.81, -2.4));
+    // 3-5. Hands-on experiments: burning food, pig heart and banana DNA
+    this.burnStation = new BurnStation(this.scene, new THREE.Vector3(2.2, 0.81, -2.4));
     this.heartStation = new HeartStation(this.scene, new THREE.Vector3(-2.2, 0.81, 1.8));
     this.dnaStation = new DnaStation(this.scene, new THREE.Vector3(2.2, 0.81, 1.8));
 
@@ -239,7 +253,7 @@ class BioVerseApp {
     // 7. Equipment Pickup & Placement Setup Workflow + Continuous Guidance
     this.setupManager = new EquipmentSetupManager(this.scene, {
       microscope: this.microStation,
-      flower: this.flowerStation,
+      burn: this.burnStation,
       heart: this.heartStation,
       dna: this.dnaStation,
       lungs: this.lungStation,
@@ -252,18 +266,29 @@ class BioVerseApp {
 
     this.vrButtonRows = this.buildVRStationButtons();
 
+    // Sink, medicine cabinet and what happens to those who skip washing
+    this.wellness = new Wellness(this);
+
+    // Whatever is not furniture can be picked up
+    const { labRoom, classroomScene, setupManager } = this;
+    this.looseProps = new LooseProps(this, {
+      classroom: { group: classroomScene.group, solids: [classroomScene.group, setupManager.group], skip: [setupManager.cabinets.group, this.wellness.door, this.wellness.stream, this.wellness.pool].filter(Boolean), interactive: classroomScene.interactiveObjects },
+      lab: { group: labRoom.group, solids: [labRoom.group], skip: [labRoom.sash, labRoom.rotor, labRoom.lid], interactive: labRoom.interactiveObjects }
+    });
+
     // Collect in-world interactables per room. Only the active room's list
     // is raycast, so hidden rooms cost nothing and cannot be clicked through.
     this.classroomInteractiveObjects = [
       ...this.classroomScene.interactiveObjects,
       ...this.setupManager.interactiveObjects,
       ...this.microStation.interactiveObjects,
-      ...this.flowerStation.interactiveObjects,
+      ...this.burnStation.interactiveObjects,
       ...this.heartStation.interactiveObjects,
       ...this.dnaStation.interactiveObjects,
       ...this.lungStation.interactiveObjects,
       ...this.frogStation.interactiveObjects,
       ...this.aiAvatar.interactiveObjects,
+      ...this.wellness.interactiveObjects,
       ...this.labRoom.classroomInteractiveObjects
     ];
     this.labRoomInteractiveObjects = [...this.labRoom.interactiveObjects];
@@ -271,10 +296,39 @@ class BioVerseApp {
 
     // Balance IBL per material and bake one static shadow pass for all props.
     fx.init(this.scene);
+    flames.init(this.scene);
     enrichMaterials(this.scene);
     tuneMaterials(this.scene, 1.0);
     enableStaticShadows(this.scene);
+    this.setShadowQuality(true);
+    this.bakeProbe();
     this.refreshShadowsSoon(260);
+  }
+
+  /** Desktop gets a sharp sun shadow and soft lamp or fire shadows; a headset gets the light version. */
+  setShadowQuality(high) {
+    const size = high ? Math.min(4096, this.renderer.capabilities.maxTextureSize) : 1024;
+    this.classroomScene?.setShadowMapSize(size);
+    this.labRoom?.setShadowMapSize(size);
+    if (this.classroomScene) this.classroomScene.fillLight.castShadow = high;
+    [this.classroomScene, this.labRoom].forEach(room => room?.shafts.userData.setQuality(high));
+  }
+
+  /** Each room's own reflection probe, taken the first time the room is shown. */
+  bakeProbe() {
+    this.probes ??= {};
+    if (this.probes[this.activeRoom]) return;
+    const started = performance.now();
+    this.cameraDolly.visible = false;
+    this.renderer.shadowMap.needsUpdate = true;
+    try {
+      this.scene.updateMatrixWorld(true);
+      this.scene.environment = this.probes[this.activeRoom] = bakeRoomProbe(this.renderer, this.scene);
+    } catch (err) {
+      console.warn('[realism] room probe unavailable, keeping the studio one', err);
+    }
+    this.cameraDolly.visible = true;
+    this.probeTime = Math.round(performance.now() - started);
   }
 
   /**
@@ -299,14 +353,20 @@ class BioVerseApp {
     this.worldVisible = visible;
     const inClassroom = visible && this.activeRoom === 'classroom';
     const inLab = visible && this.activeRoom === 'lab';
+    if (this.probes?.[this.activeRoom]) this.scene.environment = this.probes[this.activeRoom];
 
+    if (this.outdoors) {
+      this.outdoors.group.visible = visible;
+      if (inLab) this.outdoors.face(0, -6.5, Math.PI);
+      else this.outdoors.face(-7.5, 0, -Math.PI / 2);
+    }
     this.labRoom?.setVisible(inLab);
     this.labRoom?.setClassroomActive(inClassroom);
     this.classroomScene?.setVisible(inClassroom);
     if (this.aiAvatar?.group) this.aiAvatar.group.visible = inClassroom;
     this.setupManager?.setVisible(inClassroom);
     if (this.microStation?.group) this.microStation.group.visible = inClassroom && this.microStation.isPlaced;
-    [this.flowerStation, this.heartStation, this.dnaStation].forEach(st => {
+    [this.burnStation, this.heartStation, this.dnaStation].forEach(st => {
       if (st) st.group.visible = inClassroom && st.isPlaced;
     });
     if (this.lungStation) this.lungStation.group.visible = inClassroom && this.lungStation.isPlaced;
@@ -347,6 +407,7 @@ class BioVerseApp {
       : [...this.classroomInteractiveObjects];
 
     this.setClassroomWorldVisible(true);
+    this.bakeProbe();
     this.refreshShadowsSoon(240);
   }
 
@@ -491,7 +552,7 @@ class BioVerseApp {
       // 3. If not looking through eyepiece and not pointer locked, request pointer lock for FPS human look
       // (not at a table, where the free mouse is needed to pick things up)
       if (!this.isLookingThroughEyepiece && !this.isPointerLocked && !this.hud?.open && !('ontouchstart' in window)) {
-        this.renderer.domElement.requestPointerLock();
+        this.renderer.domElement.requestPointerLock()?.catch?.(() => {});
       }
 
       isDragging = true;
@@ -538,6 +599,11 @@ class BioVerseApp {
     sound.ensureContext();
     // The trigger is holding something, so it is not a click
     if (this.handsOn?.busy) return true;
+    if (this.looseProps.held) {
+      if (this.looseProps.held.prop.use) this.looseProps.endPress();
+      else this.looseProps.release();
+      return true;
+    }
     let targets = this.interactiveObjects;
     if (this.renderer.xr.isPresenting) {
       if (this.microStation.vrOcularMode) {
@@ -586,6 +652,9 @@ class BioVerseApp {
       return;
     }
 
+    // 0.3 Sink and medicine cabinet
+    if (this.wellness.handleClick(obj)) return;
+
     // 0.4 Frog tank and specimen fridge
     if (this.setupManager.cabinets.handleClick(obj)) {
       this.updateGuidanceBanner();
@@ -602,7 +671,10 @@ class BioVerseApp {
 
     if (data.isDropZone) {
       const res = this.setupManager.tryPlace(data.targetId);
-      if (res.ok) this.aiAvatar.play('cheer', 2.2);
+      if (res.ok) {
+        this.aiAvatar.play('cheer', 2.2);
+        this.wellness.placed();
+      }
       this.updateGuidanceBanner(res.message);
       return;
     }
@@ -619,9 +691,9 @@ class BioVerseApp {
       return;
     }
 
-    // 2. Human Skeleton anatomy model
-    if (data.isSkeleton) {
-      sound.playClick();
+    // 2. Loose things: pick up and carry
+    if (data.loose) {
+      this.looseProps.pick(obj, this.renderer.xr.isPresenting ? this.vrControls.selecting : null);
       return;
     }
 
@@ -655,6 +727,7 @@ class BioVerseApp {
 
     // 3. Microscope Station In-World Interactions
     const microRes = this.microStation.handleClick(obj);
+    if (microRes) this.wellness.touch(this.microStation);
     if (data.isSlidePick || microRes === 'vr_slide') labQuest.completeTask('slide');
     if (data.isStainBottle || microRes === 'vr_stain') labQuest.completeTask('stain');
     if ((data.isPowerSwitch || microRes === 'vr_power') && this.microStation.lightOn) labQuest.completeTask('light');
@@ -672,7 +745,7 @@ class BioVerseApp {
     if (microRes) return;
 
     // 4. Hands-on experiments
-    if ([this.flowerStation, this.heartStation, this.dnaStation, this.lungStation, this.frogStation].some(st => st.handleClick(obj))) {
+    if ([this.burnStation, this.heartStation, this.dnaStation, this.lungStation, this.frogStation].some(st => st.handleClick(obj))) {
       return;
     }
   }
@@ -1308,7 +1381,7 @@ class BioVerseApp {
     if (this.renderer.xr.isPresenting || this.isLookingThroughEyepiece) return;
 
     const isMoving = this.keys.forward || this.keys.backward || this.keys.left || this.keys.right;
-    const speed = (this.keys.sprint ? 4.8 : 2.6) * delta;
+    const speed = (this.keys.sprint ? 4.8 : 2.6) * this.wellness.pace * delta;
 
     if (isMoving) {
       this.playerEyeHeight = 1.65;
@@ -1344,7 +1417,7 @@ class BioVerseApp {
         this.playerPosition.z = Math.max(-bounds.z, Math.min(bounds.z, this.playerPosition.z));
 
         // Human Head Bobbing & Walking Step Simulation
-        this.walkCycle += delta * (this.keys.sprint ? 12 : 8.5);
+        this.walkCycle += delta * (this.keys.sprint ? 12 : 8.5) * this.wellness.pace;
         const bobY = Math.sin(this.walkCycle) * 0.024;
         const swayX = Math.cos(this.walkCycle * 0.5) * 0.012;
         const rollZ = Math.cos(this.walkCycle * 0.5) * 0.005;
@@ -1484,15 +1557,20 @@ class BioVerseApp {
       // Update Classroom, AI Avatar & Stations
       this.classroomScene.update(time);
       this.labRoom?.update(time, delta);
+      this.outdoors.update(time);
       this.microStation.liveView = this.isLookingThroughEyepiece;
       this.microStation.update(time);
-      this.flowerStation.update(time, delta);
+      this.burnStation.update(time, delta);
       this.heartStation.update(time, delta);
       this.dnaStation.update(time, delta);
       this.lungStation.update(time, delta);
       this.frogStation.update(time, delta);
       this.setupManager.cabinets.update(delta);
       this.handsOn?.update();
+      this.looseProps.update(delta);
+      this.fire.update(time, delta);
+      this.wellness.update(time, delta);
+      flames.update(time, delta, this.worldVisible && !this.isLookingThroughEyepiece);
 
       this.camera.getWorldPosition(this._playerWorldPos);
       this.aiAvatar.update(time, delta, this._playerWorldPos);

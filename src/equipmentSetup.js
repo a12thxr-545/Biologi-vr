@@ -18,14 +18,14 @@ export const EQUIPMENT_ITEMS = {
     supplyOffset: new THREE.Vector3(-0.72, 0.04, 0),
     color: 0x38bdf8
   },
-  flower: {
-    id: 'flower',
-    nameTh: 'ชุดผ่าดอกไม้ (Flower)',
-    pickupLabel: 'หยิบชุดผ่าดอกไม้ไปวางที่โต๊ะ 2 (หน้าขวา)',
+  burn: {
+    id: 'burn',
+    nameTh: 'ชุดเผาอาหาร (Food Energy)',
+    pickupLabel: 'หยิบชุดเผาอาหารไปวางที่โต๊ะ 2 (หน้าขวา)',
     targetDeskName: 'โต๊ะ 2 (หน้าขวา)',
     dropPos: new THREE.Vector3(2.2, 0.815, -2.4),
     supplyOffset: new THREE.Vector3(-0.24, 0.04, 0),
-    color: 0xe0366f
+    color: 0xf97316
   },
   heart: {
     id: 'heart',
@@ -45,12 +45,12 @@ export const EQUIPMENT_ITEMS = {
     supplyOffset: new THREE.Vector3(0.72, 0.04, 0),
     color: 0x6366f1
   },
-  // Specimens are fetched from the cabinets at the back, not the supply bench
+  // Specimens are fetched from the cabinets along the wall, not the supply bench
   lungs: {
     id: 'lungs',
     nameTh: 'ปอดหมู (Pig Lungs)',
     targetDeskName: 'โต๊ะหลังซ้าย',
-    from: 'ตู้เย็นเก็บตัวอย่างที่ผนังหลังด้านซ้าย',
+    from: 'ตู้เย็นเก็บตัวอย่างที่ผนังฝั่งตรงข้ามหน้าต่าง',
     cabinet: true,
     dropPos: new THREE.Vector3(-2.2, 0.815, 5.2),
     color: 0xf472b6
@@ -59,13 +59,27 @@ export const EQUIPMENT_ITEMS = {
     id: 'frog',
     nameTh: 'กบ (Frog)',
     targetDeskName: 'โต๊ะหลังขวา',
-    from: 'ตู้เลี้ยงกบที่ผนังหลังด้านขวา',
+    from: 'ตู้เลี้ยงกบที่ผนังฝั่งตรงข้ามหน้าต่าง',
     cabinet: true,
     dropPos: new THREE.Vector3(2.2, 0.815, 5.2),
     color: 0x4ade80
   }
 };
 export const EQUIPMENT_COUNT = Object.keys(EQUIPMENT_ITEMS).length;
+
+/** Heart muscle: blunt cone with the apex towards the viewer and to one side. */
+function heartGeo() {
+  const geo = new THREE.SphereGeometry(1, 40, 28);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const [x, y, z] = [pos.getX(i), pos.getY(i), pos.getZ(i)];
+    const taper = 1 - 0.42 * Math.max(0, z);
+    const groove = 1 - 0.07 * Math.exp(-((x - 0.12 + z * 0.1) ** 2) * 60) * Math.max(0, y);
+    pos.setXYZ(i, (x * 0.082 * taper - z * 0.01) * groove, y * 0.062 * taper * groove - Math.max(0, z) * 0.012, z * 0.103);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
 
 export class EquipmentSetupManager {
   constructor(scene, stations) {
@@ -75,7 +89,7 @@ export class EquipmentSetupManager {
     this.heldItemId = null;
     this.placed = {
       microscope: false,
-      flower: false,
+      burn: false,
       heart: false,
       dna: false,
       lungs: false,
@@ -215,21 +229,35 @@ export class EquipmentSetupManager {
       put(g, rbox(0.056, 0.04, 0.052, 0.012), enamel(), 0, 0.28, 0.005);
       [-0.018, 0.018].forEach(x => put(g, cylinder(0.012, 0.01, 0.06, 16), black, x, 0.315, 0.025).rotation.x = 0.52);
       [-0.04, 0.04].forEach(x => put(g, cylinder(0.025, 0.025, 0.016, 24), black, x, 0.1, -0.08).rotation.z = Math.PI / 2);
-    } else if (id === 'flower') {
-      put(g, tube([[0, 0.01, 0.08], [0.01, 0.09, 0.02], [0, 0.17, 0]], 0.007, 20, 8), mat(0x3f7a2a, 0.6));
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * Math.PI * 2;
-        const petal = put(g, sphere(1, 14, 10), mat(0xe0366f, 0.5), Math.cos(a) * 0.05, 0.19, Math.sin(a) * 0.05);
-        petal.scale.set(0.05, 0.012, 0.032);
-        petal.rotation.set(0, -a, 0.35);
-      }
-      put(g, cylinder(0.007, 0.009, 0.08, 10), mat(0xf6b8c8, 0.5), 0, 0.22, 0);
-      put(g, sphere(0.015, 10, 8), mat(0xf5c518, 0.45), 0, 0.255, 0);
+    } else if (id === 'burn') {
+      // Spirit lamp, a tube on its clamp and the lighter
+      put(g, lathe([[0.001, 0], [0.05, 0], [0.058, 0.014], [0.056, 0.05], [0.03, 0.082], [0.02, 0.09], [0.02, 0.1]], 30), mat(0x9cc3ea, 0.15), 0.02, 0.004, 0.03);
+      put(g, cylinder(0.023, 0.023, 0.018, 20), chrome(), 0.02, 0.108, 0.03);
+      put(g, cylinder(0.007, 0.007, 0.018, 10), mat(0xf5f0e2, 0.9), 0.02, 0.125, 0.03);
+      put(g, rbox(0.12, 0.012, 0.1, 0.005), darkSteel(), -0.07, 0.008, -0.05);
+      put(g, cylinder(0.006, 0.006, 0.26, 12), chrome(), -0.1, 0.14, -0.05);
+      put(g, cylinder(0.004, 0.004, 0.1, 8), chrome(), -0.05, 0.22, -0.05).rotation.z = Math.PI / 2;
+      const vial = testTube(0x7cc4f0, 0x475569, 0.12, 0.018);
+      vial.position.set(0, 0.15, -0.05);
+      g.add(vial);
+      put(g, rbox(0.022, 0.02, 0.09, 0.007), mat(0xdc2626, 0.35), 0.1, 0.012, 0.03);
+      put(g, cylinder(0.004, 0.004, 0.06, 8), chrome(), 0.1, 0.012, -0.04).rotation.x = Math.PI / 2;
     } else if (id === 'heart') {
-      put(g, rbox(0.24, 0.02, 0.24, 0.008), steel(), 0, 0.012, 0);
-      put(g, sphere(1, 24, 16), mat(0x8e2b2f, 0.4), 0, 0.07, 0.01).scale.set(0.085, 0.06, 0.1);
-      put(g, tube([[0.02, 0.1, -0.05], [0.03, 0.15, -0.08], [-0.02, 0.16, -0.1]], 0.02, 16, 10), mat(0xc0252f, 0.45));
-      put(g, tube([[-0.04, 0.09, -0.05], [-0.06, 0.14, -0.09]], 0.016, 10, 10), mat(0x3b5ba9, 0.45));
+      put(g, rbox(0.25, 0.012, 0.25, 0.006), steel(), 0, 0.008, 0);
+      [-1, 1].forEach(s => {
+        put(g, rbox(0.25, 0.018, 0.008, 0.003), steel(), 0, 0.016, s * 0.123);
+        put(g, rbox(0.008, 0.018, 0.25, 0.003), steel(), s * 0.123, 0.016, 0);
+      });
+      put(g, heartGeo(), mat(0x8e2b2f, 0.32), 0, 0.075, 0.015);
+      [[-0.05, 0.115, -0.035, 0.036], [0.05, 0.112, -0.035, 0.032]].forEach(([x, y, z, r]) => put(g, sphere(r, 20, 14), mat(0x7a2329, 0.38), x, y, z).scale.set(1.1, 0.75, 0.95));
+      // Fat in the groove, coronary vessels over it
+      put(g, tube([[-0.07, 0.098, 0.01], [-0.02, 0.128, 0.03], [0.04, 0.12, 0.03], [0.078, 0.095, 0.0]], 0.0085, 24, 8), mat(0xe8c987, 0.5));
+      put(g, tube([[-0.005, 0.13, 0.03], [0.006, 0.126, 0.065], [0.002, 0.095, 0.098], [-0.008, 0.06, 0.112]], 0.0032, 24, 6), mat(0xc53a3a, 0.35));
+      put(g, tube([[0.012, 0.128, 0.034], [0.034, 0.115, 0.07], [0.036, 0.085, 0.092]], 0.0026, 18, 6), mat(0x3f5a9a, 0.35));
+      put(g, tube([[0.018, 0.11, -0.03], [0.026, 0.16, -0.035], [0.0, 0.185, -0.055], [-0.03, 0.165, -0.08]], 0.018, 24, 14), mat(0xc9474a, 0.4));
+      [[0.012, -0.05], [-0.008, -0.062]].forEach(([x, z]) => put(g, cylinder(0.0065, 0.0075, 0.03, 12), mat(0xc9474a, 0.4), x, 0.208, z));
+      put(g, tube([[-0.02, 0.112, 0.0], [-0.012, 0.15, -0.012], [0.02, 0.16, -0.06]], 0.0155, 18, 12), mat(0x4a66b0, 0.42));
+      put(g, tube([[-0.055, 0.115, -0.045], [-0.058, 0.165, -0.05]], 0.0125, 8, 12), mat(0x4a66b0, 0.42));
     } else if (id === 'dna') {
       put(g, lathe([[0.001, 0], [0.05, 0], [0.07, 0.055], [0.06, 0.055], [0.042, 0.012], [0.001, 0.012]], 28), mat(0xd9d4c9, 0.55), -0.06, 0, 0.02);
       const vial = testTube(0xe3c766, 0x475569, 0.17, 0.022);

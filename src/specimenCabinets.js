@@ -7,12 +7,12 @@ import { mat, chrome, steel, darkSteel, put, rbox, cylinder, sphere, tube, glass
 /**
  * Where the animal specimens are fetched from: a frog tank on a cabinet (catch
  * the frog by hand) and a specimen fridge holding the pig lungs. Both stand
- * against the back wall and feed the same carry-and-place flow as the supply
+ * against the wall opposite the windows and feed the same carry-and-place flow as the supply
  * bench.
  */
 
-const FROG_AT = new THREE.Vector3(3.3, 0, 6.95);
-const FRIDGE_AT = new THREE.Vector3(-3.3, 0, 6.95);
+const FROG_AT = new THREE.Vector3(7.25, 0, 0.1);
+const FRIDGE_AT = new THREE.Vector3(7.21, 0, -1.4);
 const HOP_SPOTS = [[-0.24, 0.08], [0.02, -0.06], [0.24, 0.07], [-0.08, 0.1], [0.18, -0.08], [-0.22, -0.07]];
 const TOP = 0.86; // cabinet top, where the tank floor sits
 const CATCH_CHANCE = 0.4;
@@ -98,7 +98,7 @@ export class SpecimenCabinets {
   buildTank() {
     const g = new THREE.Group();
     g.position.copy(FROG_AT);
-    g.rotation.y = Math.PI; // front faces the room
+    g.rotation.y = -Math.PI / 2; // front faces the room
     this.manager.group.add(g);
     put(g, rbox(0.86, TOP, 0.46, 0.015), mat(0x6b4a2c, 0.55), 0, TOP / 2, 0);
     [-0.2, 0.2].forEach(x => {
@@ -145,7 +145,7 @@ export class SpecimenCabinets {
   buildFridge() {
     const g = new THREE.Group();
     g.position.copy(FRIDGE_AT);
-    g.rotation.y = Math.PI;
+    g.rotation.y = -Math.PI / 2;
     this.manager.group.add(g);
     const shell = mat(0xe8edf2, 0.3, 0.1);
     const inner = mat(0xf8fbff, 0.5);
@@ -186,7 +186,8 @@ export class SpecimenCabinets {
     const open = (this.open[which] = !this.open[which]);
     const part = which === 'tank' ? this.lid : this.door;
     const axis = which === 'tank' ? 'x' : 'y';
-    const goal = open ? -1.9 : 0;
+    // The lid stops just short of upright: the wall is right behind it
+    const goal = open ? (which === 'tank' ? -1.5 : -1.9) : 0;
     const from = part.rotation[axis];
     fx.animate(null, 0.45, t => (part.rotation[axis] = from + (goal - from) * t * (2 - t)));
     sound.playMechanicalKnob();
@@ -247,7 +248,7 @@ export class SpecimenCabinets {
   flee(height, distance) {
     const tank = this.frog.parent;
     const at = this.frog.getWorldPosition(new THREE.Vector3());
-    const home = new THREE.Vector3(FROG_AT.x, 0, FROG_AT.z - 0.7); // in front of the tank
+    const home = new THREE.Vector3(FROG_AT.x - 0.75, 0, FROG_AT.z); // in front of the tank
     let to = home;
     for (let i = 0; i < 40; i++) {
       const turn = Math.random() * Math.PI * 2;

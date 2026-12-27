@@ -3,7 +3,8 @@ import { compact } from './models/compact.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { addContactShadow } from './visualRealism.js';
 import { rbox, lathe, tube, sphere, put, chrome, rubber } from './models/kit.js';
-import { reagentBottle, beaker } from './models/vessels.js';
+import { reagentBottle, reagentName, beaker } from './models/vessels.js';
+import { fuse, loose } from './models/props.js';
 
 /**
  * Real laboratory dressing: fume hood, emergency safety station, waste
@@ -233,7 +234,12 @@ export function createFireExtinguisher() {
 
   const sign = wallSign(['FE', 'ถังดับเพลิง'], 0.2, 0.3, { accent: '#ef4444', height: 240 });
   sign.position.set(0, 0.62, -0.02);
-  g.add(sign);
+  // The sign and bracket stay on the wall when the cylinder is taken down
+  const body = new THREE.Group();
+  [...g.children].slice(1).forEach(part => body.add(part));
+  g.add(body, sign);
+  body.rotation.y = 0;
+  loose(fuse(body), 'ถังดับเพลิง', 'เล็งที่ฐานไฟแล้วส่ายไปมา', { use: 'spray', nozzle: [-0.09, -0.12, 0.06] });
   return g;
 }
 
@@ -249,12 +255,15 @@ export function createWasteBins() {
   ];
 
   bins.forEach((bin, i) => {
-    const x = (i - 1) * 0.52;
+    const x = 0;
+    const one = new THREE.Group();
+    one.position.x = (i - 1) * 0.52;
+    g.add(one);
     const mat = new THREE.MeshStandardMaterial({ color: bin.color, roughness: 0.6, metalness: 0.05 });
-    put(g, lathe([[0.0001, 0.012], [0.175, 0.012], [0.19, 0.04], [0.218, 0.62], [0.232, 0.635], [0.232, 0.655]], 32), mat, x, 0, 0);
-    put(g, lathe([[0.238, 0.65], [0.238, 0.675], [0.19, 0.715], [0.07, 0.74], [0.0001, 0.742]], 32), MAT.darkSteel, x, 0, 0);
-    put(g, rbox(0.12, 0.014, 0.05, 0.006), chrome(), x, 0.745, 0);
-    put(g, rbox(0.14, 0.035, 0.07, 0.012), rubber(), x, 0.03, -0.2);
+    put(one, lathe([[0.0001, 0.012], [0.175, 0.012], [0.19, 0.04], [0.218, 0.62], [0.232, 0.635], [0.232, 0.655]], 32), mat, x, 0, 0);
+    put(one, lathe([[0.238, 0.65], [0.238, 0.675], [0.19, 0.715], [0.07, 0.74], [0.0001, 0.742]], 32), MAT.darkSteel, x, 0, 0);
+    put(one, rbox(0.12, 0.014, 0.05, 0.006), chrome(), x, 0.745, 0);
+    put(one, rbox(0.14, 0.035, 0.07, 0.012), rubber(), x, 0.03, -0.2);
 
     const label = wallSign([bin.label, bin.th], 0.34, 0.2, {
       accent: '#' + bin.color.toString(16).padStart(6, '0'),
@@ -262,10 +271,11 @@ export function createWasteBins() {
     });
     label.position.set(x, 0.4, -0.222);
     label.rotation.y = Math.PI; // face into the room
-    g.add(label);
+    one.add(label);
+    addContactShadow(one, 0.62, 0.62, 0.012, 0.36);
+    fuse(one);
   });
 
-  addContactShadow(g, 1.9, 0.9, 0.012, 0.36);
   return g;
 }
 
@@ -284,7 +294,11 @@ export function createReagentShelf() {
     tints.forEach((tint, i) => {
       const item = (i + tier) % 3 === 2
         ? beaker(0.05, 0.12, { liquid: tint, fill: 0.6 })
-        : reagentBottle(tint, 0.16 + (i % 3) * 0.035, i % 2 ? 0xc02626 : 0xf4f6f7);
+        : fuse(reagentBottle(tint, 0.16 + (i % 3) * 0.035, i % 2 ? 0xc02626 : 0xf4f6f7, i + tier * 3));
+      const [name, thai] = reagentName(i + tier * 3);
+      if ((i + tier) % 3 === 2) loose(item, 'บีกเกอร์', 'ใช้ตวงและผสมสาร อ่านปริมาตรที่ระดับสายตา', { glass: true });
+      else loose(item, `ขวด ${name}`, `${thai} — อ่านฉลากก่อนใช้ทุกครั้ง`, { glass: true });
+      item.rotation.y = Math.PI;
       item.position.set(-0.86 + i * 0.34, dy + 0.018, 0.15);
       g.add(item);
     });
@@ -307,7 +321,7 @@ export function createGasTap() {
   return compact(g);
 }
 
-/** Horizontal venetian blinds over the classroom windows. */
+/** Venetian blinds, drawn up so the windows are clear. */
 export function createWindowBlinds() {
   const g = new THREE.Group();
 
@@ -319,8 +333,8 @@ export function createWindowBlinds() {
     for (let i = 0; i < slatCount; i++) {
       const geo = slatGeo.clone();
       const m = new THREE.Matrix4();
-      const y = 1.35 + i * 0.115;
-      m.makeRotationZ(0.5);
+      const y = 2.72 + i * 0.017;
+      m.makeRotationZ(0.04);
       m.setPosition(-7.32, y, 0);
       geo.applyMatrix4(m);
       geometries.push(geo);
@@ -338,7 +352,7 @@ export function createWindowBlinds() {
     const rail = box(0.1, 0.05, 2.65, MAT.panel, -7.32, 2.98, z);
     g.add(rail);
     [-1.2, 1.2].forEach(dz => {
-      const cord = cyl(0.004, 0.004, 1.7, MAT.darkSteel, -7.3, 2.1, z + dz, 6);
+      const cord = cyl(0.004, 0.004, 1.7, MAT.darkSteel, -7.27, 2.1, z + dz, 6);
       g.add(cord);
     });
   });

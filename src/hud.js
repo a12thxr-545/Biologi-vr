@@ -12,7 +12,7 @@ import { FROG_STEPS, FROG_HELP, SYSTEMS, ORGANS } from './frogStation.js';
 
 const STATIONS = [
   { id: 'microscope', key: 'microStation', icon: '🔬', tab: 'กล้อง' },
-  { id: 'flower', key: 'flowerStation', icon: '🌺', tab: 'ผ่าดอกไม้' },
+  { id: 'burn', key: 'burnStation', icon: '🔥', tab: 'เผาอาหาร' },
   { id: 'heart', key: 'heartStation', icon: '❤️', tab: 'ผ่าหัวใจ' },
   { id: 'dna', key: 'dnaStation', icon: '🧬', tab: 'สกัด DNA' },
   { id: 'lungs', key: 'lungStation', icon: '🫁', tab: 'ปอดหมู' },
@@ -190,7 +190,7 @@ export class MissionHUD {
       ? `${info.id === 'frog' ? 'เปิดฝาตู้แล้วจับกบ' : 'เปิดตู้เย็นแล้วหยิบปอดหมู'} จาก${item.from} แล้วนำไปวางบนจุดวางที่โต๊ะ`
       : `หยิบ${info.icon} จากโต๊ะเบิกด้านหน้าขวา แล้วนำไปวางบนจุดวางที่โต๊ะ`;
     // Stand in front of wherever the thing is fetched from
-    const spot = { frog: [3.3, 6.1, Math.PI, -0.5], lungs: [-3.3, 6.05, Math.PI, -0.4] }[info.id];
+    const spot = { frog: [6.35, 0.1, -Math.PI / 2, -0.5], lungs: [6.25, -1.4, -Math.PI / 2, -0.4] }[info.id];
     const label = info.id === 'frog' ? 'ไปที่ตู้กบ' : info.id === 'lungs' ? 'ไปที่ตู้เย็น' : 'ไปที่โต๊ะเบิกอุปกรณ์';
     const go = () => (spot ? this.goTo(spot[0], spot[1], spot[3], 1.65, spot[2]) : this.goTo(2.4, -3.9, -0.45));
     return `<h3>${item.cabinet ? 'ยังไม่ได้นำตัวอย่างมา' : 'ยังไม่ได้ตั้งอุปกรณ์'}</h3>
@@ -219,7 +219,7 @@ export class MissionHUD {
     return list[(list.indexOf(st.currentSpecimen) + 1) % list.length];
   }
 
-  flower(st) {
+  burn(st) {
     return this.bench(st);
   }
 

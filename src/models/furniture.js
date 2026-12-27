@@ -3,7 +3,8 @@ import { compact } from './compact.js';
 import {
   mat, chrome, steel, darkSteel, rubber, brass, put, rbox, cylinder, sphere, lathe, tube, bone, merged, glassMat
 } from './kit.js';
-import { specimenJar } from './vessels.js';
+import { specimenJar, JARS } from './vessels.js';
+import { fuse, loose } from './props.js';
 
 /** Height-adjustable stool with a padded seat and five-star caster base. */
 export function labStool() {
@@ -182,7 +183,9 @@ export function specimenCabinet() {
   [-0.95, -0.25, 0.45].forEach((y, row) => {
     put(g, rbox(2.36, 0.035, 0.47, 0.008), wood, 0, y, 0);
     [-0.75, -0.25, 0.25, 0.75].forEach((x, i) => {
-      const jar = specimenJar([0xbfe3c8, 0xf3dca0, 0xbfe0ea][(row + i) % 3], row + i);
+      const jar = fuse(specimenJar([0xbfe3c8, 0xf3dca0, 0xbfe0ea][(row + i) % 3], row + i));
+      const [name, , fact] = JARS[(row + i) % 3];
+      loose(jar, `โหลดอง${name}`, fact, { glass: true });
       jar.position.set(x, y + 0.018, 0.02);
       g.add(jar);
     });
@@ -200,19 +203,52 @@ export function specimenCabinet() {
 }
 
 /** Window with frame and mullions. Faces +Z, centred on the origin. */
-export function windowUnit(width, height, view) {
+export function windowUnit(width, height) {
   const g = new THREE.Group();
   const frame = mat(0xe9eef2, 0.35, 0.1);
-  put(g, new THREE.PlaneGeometry(width - 0.1, height - 0.1), new THREE.MeshBasicMaterial({ map: view }), 0, 0, -0.02);
+  const pane = put(g, new THREE.PlaneGeometry(width - 0.1, height - 0.1), windowGlass(), 0, 0, 0);
+  pane.castShadow = false;
   [-1, 1].forEach(s => {
     put(g, rbox(width + 0.08, 0.09, 0.1, 0.015), frame, 0, s * (height / 2), 0.02);
     put(g, rbox(0.09, height, 0.1, 0.015), frame, s * (width / 2), 0, 0.02);
+    // Plastered sides of the hole in the wall
+    put(g, new THREE.BoxGeometry(width, 0.02, 0.24), mat(0xe4e2da, 0.85), 0, s * (height / 2 - 0.03), -0.14);
+    put(g, new THREE.BoxGeometry(0.02, height, 0.24), mat(0xe4e2da, 0.85), s * (width / 2 - 0.03), 0, -0.14);
   });
   put(g, rbox(0.05, height, 0.06, 0.01), frame, 0, 0, 0.015);
   put(g, rbox(width, 0.045, 0.055, 0.01), frame, 0, height * 0.18, 0.012);
   put(g, rbox(width + 0.2, 0.05, 0.2, 0.012), mat(0xcfd6dc, 0.4), 0, -height / 2 - 0.06, 0.07);
   [-0.05, 0.05].forEach(x => put(g, rbox(0.018, 0.13, 0.03, 0.007), darkSteel(), x, -0.1, 0.065));
   return compact(g);
+}
+
+let paneMaterial = null;
+/** Clear glazing: a faint sheen, so the view stays crisp. */
+export function windowGlass() {
+  if (!paneMaterial) {
+    paneMaterial = new THREE.MeshStandardMaterial({
+      color: 0xffffff, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.05, depthWrite: false
+    });
+  }
+  return paneMaterial;
+}
+
+/** Flat wall facing +Z with real openings: [centreX, centreY, width, height] from the wall's middle. */
+export function openWall(width, height, openings, material) {
+  const rect = (path, x, y, w, h) => {
+    path.moveTo(x - w / 2, y - h / 2);
+    path.lineTo(x + w / 2, y - h / 2);
+    path.lineTo(x + w / 2, y + h / 2);
+    path.lineTo(x - w / 2, y + h / 2);
+    path.closePath();
+    return path;
+  };
+  const shape = rect(new THREE.Shape(), 0, 0, width, height);
+  openings.forEach(o => shape.holes.push(rect(new THREE.Path(), ...o)));
+  const geo = new THREE.ShapeGeometry(shape);
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / width + 0.5, uv.getY(i) / height + 0.5);
+  return new THREE.Mesh(geo, material);
 }
 
 /** Wall clock with real hands. Faces +Z. */

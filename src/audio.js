@@ -210,6 +210,84 @@ class SoundEngine {
     noise.stop(now + 0.25);
   }
 
+  /**
+   * Steady noise that lasts while something goes on: 'water', 'spray', 'fire'.
+   * Call it with the wanted loudness (0..1) as often as you like.
+   */
+  loop(kind, level) {
+    if (this.isMuted) level = 0;
+    this.loops ||= {};
+    let voice = this.loops[kind];
+    if (!voice) {
+      if (!level) return;
+      this.ensureContext();
+      if (!this.ctx) return;
+      const { ctx } = this;
+      const buffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) {
+        data[i] = kind === 'fire'
+          ? (Math.random() * 2 - 1) * 0.35 + (Math.random() < 0.0006 ? (Math.random() - 0.5) * 6 : 0)
+          : Math.random() * 2 - 1;
+      }
+      const noise = ctx.createBufferSource();
+      noise.buffer = buffer;
+      noise.loop = true;
+      const filter = ctx.createBiquadFilter();
+      const [type, hz, loud] = { water: ['bandpass', 1800, 0.09], spray: ['highpass', 1500, 0.16], fire: ['lowpass', 900, 0.4] }[kind];
+      filter.type = type;
+      filter.frequency.value = hz;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      noise.connect(filter).connect(gain).connect(ctx.destination);
+      noise.start();
+      voice = this.loops[kind] = { gain, loud, level: 0 };
+    }
+    if (voice.level === level) return;
+    voice.level = level;
+    voice.gain.gain.setTargetAtTime(level * voice.loud, this.ctx.currentTime, 0.08);
+  }
+
+  /** Two-tone fire alarm chirp. */
+  playAlarm() {
+    this.ensureContext();
+    if (!this.ctx || this.isMuted) return;
+    [0, 0.18].forEach((at, i) => {
+      const now = this.ctx.currentTime + at;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(i ? 740 : 980, now);
+      gain.gain.setValueAtTime(0.05, now);
+      gain.gain.setValueAtTime(0.0001, now + 0.15);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.16);
+    });
+  }
+
+  /** Something set down: a knock, or a clink for glass. */
+  playPutDown(glass, strength = 0.5) {
+    this.ensureContext();
+    if (!this.ctx || this.isMuted) return;
+    const now = this.ctx.currentTime;
+    (glass ? [2100, 3350] : [150, 95]).forEach((hz, i) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      const length = glass ? 0.16 : 0.09;
+      osc.type = glass ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(hz * (0.95 + Math.random() * 0.1), now);
+      if (!glass) osc.frequency.exponentialRampToValueAtTime(hz * 0.5, now + length);
+      gain.gain.setValueAtTime((glass ? 0.05 : 0.22) * strength / (i + 1), now);
+      gain.gain.exponentialRampToValueAtTime(0.0005, now + length);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + length);
+    });
+  }
+
   playStir() {
     this.ensureContext();
     if (!this.ctx || this.isMuted) return;

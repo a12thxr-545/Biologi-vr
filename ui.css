@@ -205,3 +205,27 @@ body.holding #mission, body.holding #mission-tabs, body.holding #classroom-heade
 body.holding #crosshair { display: block !important; background: #fff; }
 #hold-hint { display: none; position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 30; padding: 7px 16px; border-radius: 999px; background: rgba(19, 32, 51, 0.82); color: #fff; font-size: 0.8rem; white-space: nowrap; pointer-events: none; }
 body.holding #hold-hint { display: block; }
+
+/* Carrying something from the room */
+#prop-hint { display: none; position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 30; max-width: min(560px, 92vw); padding: 10px 20px; border-radius: 18px; background: rgba(19, 32, 51, 0.86); color: #fff; text-align: center; pointer-events: none; }
+#prop-hint b, #prop-hint span, #prop-hint small { display: block; }
+#prop-hint b { font-size: 0.95rem; }
+#prop-hint span { margin-top: 2px; font-size: 0.82rem; opacity: 0.9; }
+#prop-hint small { margin-top: 5px; font-size: 0.72rem; opacity: 0.65; }
+body.carrying #prop-hint { display: block; }
+body.carrying #action-tooltip, body.carrying #mission, body.carrying #mission-tabs, body.carrying #guidance-banner { display: none !important; }
+
+/* Hygiene and safety advice: one small card that never covers the crosshair */
+#advice { position: fixed; top: 58px; left: 50%; transform: translate(-50%, -8px); z-index: 26; display: flex; align-items: center; gap: 14px; max-width: min(640px, calc(100vw - 24px)); padding: 10px 12px 10px 18px; border-radius: 16px; background: #fff; color: var(--ui-text); box-shadow: var(--ui-shadow); font-size: 0.86rem; opacity: 0; pointer-events: none; transition: opacity 0.25s, transform 0.25s; }
+#advice.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+#advice p { margin: 0; line-height: 1.45; }
+#advice div { display: flex; gap: 6px; flex: none; }
+#advice button { font: inherit; font-weight: 600; border: 1px solid var(--ui-line); background: #fff; color: var(--ui-text); border-radius: 10px; padding: 7px 12px; cursor: pointer; white-space: nowrap; }
+#advice .go { background: var(--ui-text); border-color: var(--ui-text); color: #fff; }
+#advice.danger { background: #b91c1c; color: #fff; }
+#advice.danger .go { background: #fff; border-color: #fff; color: #991b1b; }
+#advice.danger .skip { background: transparent; border-color: rgba(255, 255, 255, 0.5); color: #fff; }
+#ill-chip { display: none; position: fixed; left: 16px; top: 58px; z-index: 25; padding: 6px 14px; border-radius: 999px; background: #fef3c7; color: #78350f; font-size: 0.8rem; font-weight: 600; pointer-events: none; }
+#ill-chip.show { display: block; }
+body.holding #advice:not(.danger), body.carrying #advice, body.vr-session #advice, body.vr-session #ill-chip, body.microscope-mode #advice, body.microscope-mode #ill-chip { display: none; }
+@media (max-width: 640px) { #advice { flex-direction: column; align-items: stretch; } #ill-chip { top: auto; bottom: 150px; } }

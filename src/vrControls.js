@@ -442,6 +442,7 @@ export class VRControlsManager {
   // Trigger button = ONLY interact/use equipment in the room (never moves the player)
   onSelect(event) {
     const controller = event.target;
+    this.selecting = controller;
     controller.updateMatrixWorld(true);
     this.tempMatrix.identity().extractRotation(controller.matrixWorld);
 
