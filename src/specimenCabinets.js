@@ -214,7 +214,6 @@ export class SpecimenCabinets {
     this.rest = 1.5;
     this.frog.position.set(HOP_SPOTS[this.spot][0], TOP + 0.025, HOP_SPOTS[this.spot][1]);
     this.say(this.lid, 'ปล่อยกบกลับเข้าตู้แล้ว');
-    sound.playLiquidDrop();
   }
 
   catchFrog() {
@@ -222,6 +221,7 @@ export class SpecimenCabinets {
     // Slippery: every grab is a fresh chance, and a miss sends it leaping off
     if (Math.random() >= CATCH_CHANCE) {
       this.rest = 0.5; // still startled, it soon hops again
+      sound.playLiquidDrop(); // only a dodge is heard; its own wandering is silent
       if (!this.loose && Math.random() < ESCAPE_CHANCE) {
         this.loose = true;
         this.flee(0.6, 1);
@@ -266,7 +266,6 @@ export class SpecimenCabinets {
     const from = this.frog.position.clone();
     this.frog.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
     this.hop = { from, to, height, t: 0 };
-    sound.playLiquidDrop();
   }
 
   update(delta) {

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { compact } from './models/compact.js';
 import { addContactShadow } from './visualRealism.js';
-import { buildLabProps, createGasTap } from './labProps.js';
+import { buildLabProps } from './labProps.js';
 import { mat, chrome, steel, darkSteel, rubber, put, rbox, cylinder, sphere, lathe, tube, canvasTexture } from './models/kit.js';
 import { beaker, reagentBottle } from './models/vessels.js';
 import { labBench, faucet, skeleton, specimenCabinet, windowUnit, wallClock } from './models/furniture.js';
@@ -487,13 +487,6 @@ export class ClassroomScene {
     const pod = labBench(2.4, 1.05, pos.y, top);
     pod.position.copy(pos);
     addContactShadow(pod, 2.75, 1.5, -pos.y + 0.012, 0.34);
-
-    // Brass gas taps at the rear edge of every wet bench
-    [-0.85, 0.85].forEach(gx => {
-      const tap = createGasTap();
-      tap.position.set(gx, 0.03, -0.42);
-      pod.add(tap);
-    });
 
     // Back benches are free of experiments: give them a sink and study items
     if (isBackground) {
