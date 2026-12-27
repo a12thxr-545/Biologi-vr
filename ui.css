@@ -1,0 +1,207 @@
+/* HUD design system: light frosted panels, dark readable text, one accent. */
+:root {
+  --ui-bg: rgba(255, 255, 255, 0.94);
+  --ui-line: rgba(15, 23, 42, 0.1);
+  --ui-text: #132033;
+  --ui-muted: #5b687c;
+  --ui-accent: #0f7b6c;
+  --ui-accent-soft: #e3f4f0;
+  --ui-warn: #b45309;
+  --ui-bad: #c0352b;
+  --ui-shadow: 0 10px 34px rgba(15, 23, 42, 0.22);
+}
+body { font-family: 'IBM Plex Sans Thai', 'Noto Sans Thai', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+
+#classroom-header { top: 12px; left: 12px; right: 12px; align-items: center; justify-content: space-between; }
+.classroom-badge, .minimal-btn {
+  background: var(--ui-bg); color: var(--ui-text); border: 1px solid var(--ui-line);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.16);
+}
+.classroom-badge { border-radius: 999px; padding: 6px 14px; font-size: 0.82rem; }
+.room-title { color: var(--ui-text); }
+.room-tag { display: none; }
+.minimal-btn { border-radius: 999px; }
+.minimal-btn:hover { background: #fff; color: var(--ui-accent); border-color: var(--ui-accent); }
+
+/* Secondary actions live in one menu */
+#classroom-header #app-menu {
+  position: absolute; right: 0; top: 44px; display: none; flex-direction: column; align-items: stretch; gap: 2px;
+  min-width: 190px; padding: 6px; border-radius: 16px; background: var(--ui-bg); box-shadow: var(--ui-shadow);
+}
+#classroom-header #app-menu.open { display: flex; }
+.menu-item { display: flex; gap: 10px; align-items: center; border: none; background: none; color: var(--ui-text); font: inherit; font-size: 0.86rem; padding: 9px 12px; border-radius: 10px; cursor: pointer; text-align: left; }
+.menu-item:hover { background: var(--ui-accent-soft); }
+
+#guidance-banner {
+  position: fixed; top: 12px; left: 50%; transform: translate(-50%, -6px); width: max-content; max-width: min(520px, calc(100vw - 420px));
+  padding: 7px 16px; border: none; border-radius: 999px; background: rgba(19, 32, 51, 0.86); color: #fff; box-shadow: none;
+  font-size: 0.8rem; font-weight: 500; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  opacity: 0; pointer-events: none; transition: opacity 0.35s, transform 0.35s; z-index: 24;
+}
+#guidance-banner.show { opacity: 1; transform: translate(-50%, 0); }
+
+#action-tooltip { top: auto; bottom: 96px; background: var(--ui-text); border: none; border-radius: 999px; font-size: 0.86rem; max-width: min(520px, 80vw); text-align: center; }
+.action-key-badge { background: var(--ui-accent); white-space: nowrap; }
+#vr-button { background: var(--ui-text) !important; border: none !important; box-shadow: var(--ui-shadow) !important; }
+#vr-button[data-unsupported] { display: none !important; }
+
+/* Experiment dock */
+#mission-tabs {
+  position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 25; display: flex; gap: 2px; padding: 5px;
+  background: var(--ui-bg); border: 1px solid var(--ui-line); border-radius: 20px; box-shadow: var(--ui-shadow);
+}
+.tab { border: none; background: transparent; border-radius: 15px; width: 74px; padding: 5px 2px; cursor: pointer; font: inherit; font-size: 0.7rem; line-height: 1.3; color: var(--ui-muted); position: relative; }
+.tab b { display: block; font-size: 1.3rem; line-height: 1.35; }
+.tab:hover { background: #eef1f5; }
+.tab.active { background: var(--ui-text); color: #fff; }
+.tab.todo::after { content: ''; position: absolute; top: 6px; right: 14px; width: 8px; height: 8px; border-radius: 50%; background: #f59e0b; }
+
+/* Experiment panel */
+#mission {
+  position: fixed; right: 12px; bottom: 92px; width: 304px; max-height: calc(100vh - 170px); z-index: 25; overflow-y: auto;
+  color: var(--ui-text); background: var(--ui-bg); border: 1px solid var(--ui-line); border-radius: 20px;
+  box-shadow: var(--ui-shadow); font-size: 0.84rem; line-height: 1.45;
+}
+#mission.closed { display: none; }
+#mission-toggle { position: absolute; top: 10px; right: 10px; border: none; background: #eef1f5; color: var(--ui-muted); border-radius: 50%; width: 26px; height: 26px; cursor: pointer; }
+#mission-body { padding: 14px 14px 16px; }
+#mission-body h3 { font-size: 0.98rem; line-height: 1.35; margin: 0 34px 4px 0; }
+#mission-body p { color: var(--ui-muted); }
+#mission-body h4 { font-size: 0.72rem; color: var(--ui-muted); margin: 12px 0 6px; font-weight: 600; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; }
+.act { font: inherit; border: 1px solid var(--ui-line); background: #fff; color: var(--ui-text); border-radius: 10px; padding: 7px 10px; cursor: pointer; font-weight: 600; flex: 1 1 auto; }
+.act:hover:not(:disabled) { border-color: var(--ui-accent); background: var(--ui-accent-soft); }
+.act:disabled { opacity: 0.4; cursor: default; }
+.act.on { background: var(--ui-accent); border-color: var(--ui-accent); color: #fff; }
+.act.primary { background: var(--ui-text); border-color: var(--ui-text); color: #fff; }
+.act.primary:hover:not(:disabled) { background: var(--ui-accent); }
+.progress { height: 6px; border-radius: 6px; background: #eef1f5; margin: 8px 0; overflow: hidden; }
+.progress i { display: block; height: 100%; background: var(--ui-accent); }
+.stat { display: flex; align-items: baseline; gap: 6px; margin-top: 8px; }
+.stat strong { font-size: 1.8rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.bar { display: grid; grid-template-columns: 66px 1fr 38px; align-items: center; gap: 8px; margin: 4px 0; font-size: 0.74rem; }
+.bar i { display: block; height: 8px; border-radius: 6px; background: #eef1f5; overflow: hidden; }
+.bar i span { display: block; height: 100%; border-radius: 6px; }
+.bar.text { grid-template-columns: 66px 1fr; }
+.note { margin-top: 10px; padding: 8px 11px; border-radius: 10px; background: #f3f5f8; }
+.note.good { background: var(--ui-accent-soft); color: #0a5c50; }
+.note.bad { background: #fdecea; color: var(--ui-bad); }
+.score { display: block; font-size: 0.72rem; color: var(--ui-accent); font-weight: 700; }
+
+/* Help */
+#walk-hint {
+  left: auto; right: 12px; top: 58px; bottom: auto; transform: none; display: none; flex-direction: column; align-items: flex-start; gap: 6px;
+  background: var(--ui-bg); color: var(--ui-text); border-color: var(--ui-line); box-shadow: var(--ui-shadow);
+  border-radius: 16px; font-size: 0.82rem; max-width: 320px; z-index: 27; cursor: pointer;
+}
+#walk-hint.open { display: flex; }
+.key-cap { background: #e7ebf1; color: var(--ui-text); border-bottom-color: #c3cad6; margin-right: 2px; }
+
+/* Dialogs */
+.notebook-card, .quiz-card, #ai-dialogue-panel { border-radius: 18px; }
+
+/* Teacher chat: a compact card in the same style as the experiment panel */
+#ai-dialogue-panel {
+  position: fixed; right: 12px; bottom: 92px; width: 360px; max-height: calc(100vh - 160px); z-index: 80;
+  display: flex; flex-direction: column; gap: 10px; padding: 14px; color: var(--ui-text);
+  background: var(--ui-bg); border: 1px solid var(--ui-line); box-shadow: var(--ui-shadow);
+}
+#ai-dialogue-panel.hidden { display: none; }
+body:has(#ai-dialogue-panel:not(.hidden)) #mission { display: none; }
+.ai-header { display: flex; align-items: center; gap: 10px; }
+.ai-face { width: 36px; height: 36px; flex: none; display: grid; place-items: center; font-size: 1.2rem; border-radius: 50%; background: var(--ui-accent-soft); }
+.ai-name { flex: 1; line-height: 1.3; }
+.ai-name b { display: block; font-size: 0.95rem; }
+.ai-name small { color: var(--ui-muted); font-size: 0.72rem; }
+.ai-close { border: none; background: #eef1f5; color: var(--ui-muted); border-radius: 50%; width: 26px; height: 26px; cursor: pointer; }
+.ai-reply-text { overflow-y: auto; min-height: 44px; font-size: 0.86rem; line-height: 1.55; background: #f3f5f8; padding: 10px 12px; border-radius: 4px 14px 14px 14px; }
+.ai-chips { display: flex; flex-wrap: wrap; gap: 5px; flex: none; }
+.ai-chip-btn { font: inherit; font-size: 0.76rem; cursor: pointer; padding: 4px 10px; border-radius: 999px; background: #fff; color: var(--ui-text); border: 1px solid #d9dfe7; }
+.ai-chip-btn:hover { background: var(--ui-accent-soft); border-color: var(--ui-accent); }
+.ai-input-row { display: flex; gap: 6px; flex: none; }
+#ai-question-input { flex: 1; min-width: 0; font: inherit; font-size: 0.84rem; padding: 8px 14px; border-radius: 999px; border: 1px solid #d9dfe7; background: #fff; color: var(--ui-text); outline: none; }
+#ai-question-input:focus { border-color: var(--ui-accent); }
+.ai-send { font: inherit; font-weight: 600; font-size: 0.84rem; cursor: pointer; border: none; border-radius: 999px; padding: 8px 16px; background: var(--ui-accent); color: #fff; }
+@media (max-width: 900px) { #ai-dialogue-panel { left: 8px; right: 8px; bottom: 82px; width: auto; max-height: 60vh; } }
+body.vr-session #mission, body.vr-session #mission-tabs, body.vr-session #guidance-banner,
+body.microscope-mode #mission, body.microscope-mode #mission-tabs, body.microscope-mode #guidance-banner { display: none !important; }
+
+@media (max-width: 900px) {
+  #guidance-banner { top: 56px; max-width: calc(100vw - 24px); white-space: normal; border-radius: 14px; }
+  #mission-tabs { left: 8px; right: 8px; bottom: 8px; transform: none; }
+  .tab { flex: 1; width: auto; min-width: 0; font-size: 0.62rem; }
+  .tab.todo::after { right: 6px; }
+  #mission { left: 8px; right: 8px; bottom: 82px; width: auto; max-height: 40vh; }
+  #classroom-layout #touch-dpad { bottom: 86px; }
+  #classroom-layout:has(#mission:not(.closed)) #touch-dpad { display: none; }
+  #action-tooltip { bottom: 200px; }
+  body.has-vr #vr-button { bottom: auto !important; top: 58px !important; }
+}
+@media (max-width: 760px) { .classroom-badge { font-size: 0.72rem; } }
+
+/* Microscope eyepiece: large lens on the left, one control panel on the right */
+.binocular-mask { position: relative; border-radius: 50%; overflow: hidden; cursor: grab; touch-action: none; background: #000; }
+.binocular-mask:active { cursor: grabbing; }
+#eyepiece-canvas { width: 100%; height: 100%; display: block; }
+.lens-glare { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; background: radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.13), transparent 58%); }
+.focus-meter-track { position: relative; border-radius: 999px; overflow: hidden; }
+.focus-meter-zone { position: absolute; left: 47%; width: 6%; top: 0; bottom: 0; background: rgba(15, 123, 108, 0.28); }
+#eye-focus-meter-needle { position: absolute; top: 0; bottom: 0; left: 50%; width: 8px; border-radius: 999px; transform: translateX(-50%); background: #10b981; transition: left 0.08s ease; }
+.focus-status-badge { font-size: 0.72rem; padding: 2px 9px; border-radius: 999px; }
+#ocular-view-overlay {
+  padding: 12px; gap: 12px; flex-direction: row; align-items: stretch; pointer-events: auto;
+  background: radial-gradient(circle at 40% 50%, #172033, #05070d 70%);
+}
+.ocular-stage { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; container-type: size; }
+.binocular-mask {
+  width: min(96cqw, calc(100cqh - 56px)); height: min(96cqw, calc(100cqh - 56px));
+  max-width: none; max-height: none; flex: none; border: 10px solid #0b0f17;
+  box-shadow: 0 0 0 2px #2b3446, 0 24px 80px rgba(0, 0, 0, 0.6);
+}
+.drag-hint { margin: 0; background: none; border: none; color: #94a3b8; font-size: 0.82rem; text-align: center; }
+.ocular-panel {
+  width: 350px; flex: none; overflow-y: auto; border-radius: 20px; padding: 14px 16px;
+  background: #fff; color: var(--ui-text); box-shadow: var(--ui-shadow); display: flex; flex-direction: column; gap: 12px;
+}
+.ocular-panel header h2 { font-size: 1.08rem; line-height: 1.35; margin-top: 10px; }
+#eye-specimen-meta { font-size: 0.78rem; color: var(--ui-muted); margin-top: 2px; }
+.ocular-panel h4 { font-size: 0.76rem; color: var(--ui-muted); margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; }
+.oc-grid { display: grid; gap: 6px; }
+.oc-grid.two { grid-template-columns: 1fr 1fr; }
+.oc-grid.three { grid-template-columns: repeat(3, 1fr); }
+.oc-grid.four { grid-template-columns: repeat(4, 1fr); }
+.oc-btn {
+  font: inherit; font-size: 0.82rem; font-weight: 600; cursor: pointer; padding: 7px 6px;
+  background: #fff; color: var(--ui-text); border: 1px solid #d9dfe7; border-radius: 10px;
+}
+.oc-btn:hover { border-color: var(--ui-accent); background: var(--ui-accent-soft); }
+.oc-btn.active { background: var(--ui-accent); border-color: var(--ui-accent); color: #fff; }
+.oc-btn.solid { background: var(--ui-text); border-color: var(--ui-text); color: #fff; }
+.oc-btn i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; border: 1px solid rgba(0, 0, 0, 0.2); }
+.ocular-panel .focus-meter-track { width: 100%; height: 8px; background: #eef1f5; border: none; }
+.ocular-panel input[type=range] { width: 100%; accent-color: var(--ui-accent); margin: 6px 0; }
+.ocular-panel .focus-status-badge { color: #0a5c50; background: var(--ui-accent-soft); border: none; }
+.ocular-panel .focus-status-badge.blur { color: var(--ui-warn); background: #fdf1e2; }
+.oc-split { display: grid; grid-template-columns: auto 1fr; gap: 16px; }
+.oc-pad { display: grid; grid-template-columns: repeat(3, 34px); gap: 4px; }
+#eye-pan-up { grid-column: 2; }
+#eye-pan-left { grid-column: 1; grid-row: 2; }
+#toggle-micrometer-btn { width: 100%; color: var(--ui-text) !important; }
+.ocular-panel footer { margin-top: auto; }
+
+@media (max-width: 760px) {
+  #ocular-view-overlay { flex-direction: column; }
+  .ocular-stage { flex: none; height: 46vh; }
+  .ocular-panel { width: 100%; flex: 1; min-height: 0; }
+  .drag-hint { display: none; }
+}
+#eye-pan-up { grid-row: 1; }
+#eye-pan-down { grid-column: 2; grid-row: 2; }
+#eye-pan-right { grid-column: 3; grid-row: 2; }
+
+/* A held tool sits mid-screen: keep the crosshair and tooltip off it */
+body.holding #action-tooltip { display: none !important; }
+body.holding #mission, body.holding #mission-tabs, body.holding #classroom-header, body.holding #guidance-banner { display: none !important; }
+body.holding #crosshair { display: block !important; background: #fff; }
+#hold-hint { display: none; position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 30; padding: 7px 16px; border-radius: 999px; background: rgba(19, 32, 51, 0.82); color: #fff; font-size: 0.8rem; white-space: nowrap; pointer-events: none; }
+body.holding #hold-hint { display: block; }

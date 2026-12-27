@@ -1,4 +1,10 @@
 import * as THREE from 'three';
+import { compact } from './models/compact.js';
+import { addContactShadow } from './visualRealism.js';
+import { buildLabProps, createGasTap } from './labProps.js';
+import { mat, chrome, steel, darkSteel, rubber, put, rbox, cylinder, sphere, lathe, tube, canvasTexture } from './models/kit.js';
+import { beaker, reagentBottle } from './models/vessels.js';
+import { labStool, labBench, faucet, skeleton, specimenCabinet, windowUnit, wallClock } from './models/furniture.js';
 
 export class ClassroomScene {
   constructor(scene) {
@@ -8,7 +14,7 @@ export class ClassroomScene {
     this.chalkboardPages = [
       {
         title: 'ปฏิบัติการชีววิทยา: เซลล์และกล้องจุลทรรศน์',
-        sub: 'ห้องเรียน ม.ปลาย - ชีววิทยา 1 | ครูประจำวิชา: ดร.ชีววิทยา',
+        sub: 'ห้องปฏิบัติการชีววิทยา ม.ปลาย | ครูประจำวิชา: ดร.ชีววิทยา',
         notes: [
           '• เซลล์พืช: มีผนังเซลล์ (Cell Wall), ไซโทพลาซึม, นิวเคลียส, แวคิวโอล',
           '• เซลล์สัตว์: ไม่มีผนังเซลล์ รูปร่างยืดหยุ่น นิวเคลียสเด่นชัด',
@@ -17,13 +23,23 @@ export class ClassroomScene {
         ]
       },
       {
-        title: 'ทฤษฎีออสโมซิส (Osmosis & Tonicity)',
-        sub: 'การแพร่ของน้ำผ่านเยื่อเลือกผ่านตามชลศักย์ (Ψ)',
+        title: 'ดอกไม้ หัวใจ และ DNA',
+        sub: 'สรุปก่อนลงมือทำปฏิบัติการ',
         notes: [
-          '• สารละลายไฮโพโทนิก (น้ำกลั่น): น้ำเข้าเซลล์ -> สัตว์แตก (Lysis) / พืชเต่ง (Turgid)',
-          '• สารละลายไอโซโทนิก (0.9% NaCl): สภาวะสมดุล รักษาสภาพเซลล์ปกติ',
-          '• สารละลายไฮเพอร์โทนิก (10% NaCl): น้ำออกเซลล์ -> สัตว์เหี่ยว (Crenation) / พืช Plasmolysis',
-          '• ช่องทางน้ำหลัก: Aquaporin channel protein บนเยื่อหุ้มเซลล์'
+          '• ดอกไม้: เรณูตกบนยอดเกสรตัวเมีย -> ปฏิสนธิในออวุล -> รังไข่เป็นผล',
+          '• หัวใจ: ห้องบนขวา -> ล่างขวา -> ปอด -> บนซ้าย -> ล่างซ้าย -> เอออร์ตา',
+          '• สกัด DNA: บด -> สลายเยื่อหุ้ม -> กรอง -> ตกตะกอนด้วยแอลกอฮอล์เย็น',
+          '• ใช้มีดผ่าตัดอย่างระวัง หันคมออกจากตัวเสมอ'
+        ]
+      },
+      {
+        title: 'Safety Orientation: ห้องปฏิบัติการชีววิทยา',
+        sub: 'SOP ความปลอดภัยประจำแล็บ (Laboratory Safety SOP)',
+        notes: [
+          '• สวมเสื้อกาวน์ แว่นตานิรภัย และถุงมือตลอดเวลาทำการทดลอง',
+          '• ตรวจสายแก๊สและปิดวาล์วทุกครั้งก่อนออกจากห้องแล็บ',
+          '• สารเคมีหก -> ใช้ชุด Spill Kit และแจ้งผู้ดูแลแล็บทันที',
+          '• สารเข้าตา -> ล้างตาที่ Eyewash Station อย่างน้อย 15 นาที'
         ]
       }
     ];
@@ -54,8 +70,13 @@ export class ClassroomScene {
     // 6. Biology Display Cabinet, Skeleton & Specimen Jars
     this.createClassroomDecor();
 
-    // 7. Classroom Lighting (Warm Natural Daylight from windows + Soft Ceiling Tubes)
+    // 7. Real laboratory dressing (fume hood, safety station, waste, reagents)
+    buildLabProps(this.group);
+
+    // 8. Classroom Lighting (Warm Natural Daylight from windows + Soft Ceiling Tubes)
     this.setupLighting();
+
+    compact(this.group, [this.floor]);
   }
 
   createWoodDeskTexture() {
@@ -64,16 +85,30 @@ export class ClassroomScene {
     canvas.height = 512;
     const ctx = canvas.getContext('2d');
 
-    // Warm school desk wood color
-    ctx.fillStyle = '#b47b48';
+    // Dark epoxy-resin laboratory benchtop (chemical resistant, low sheen)
+    ctx.fillStyle = '#252a30';
     ctx.fillRect(0, 0, 512, 512);
 
-    ctx.strokeStyle = '#8d5b30';
-    ctx.lineWidth = 4;
-    for (let i = 0; i < 512; i += 18) {
+    // Fine aggregate mottling found in real epoxy bench tops
+    for (let i = 0; i < 4200; i++) {
+      const x = Math.random() * 512;
+      const y = Math.random() * 512;
+      const r = 0.4 + Math.random() * 1.1;
+      ctx.fillStyle = Math.random() > 0.5
+        ? 'rgba(255, 255, 255, 0.05)'
+        : 'rgba(0, 0, 0, 0.16)';
       ctx.beginPath();
-      ctx.moveTo(0, i + Math.sin(i * 0.08) * 10);
-      ctx.bezierCurveTo(160, i + 8, 320, i - 12, 512, i + 4);
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Subtle polishing streaks
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.03)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 512; i += 26) {
+      ctx.beginPath();
+      ctx.moveTo(0, i + Math.sin(i * 0.05) * 6);
+      ctx.bezierCurveTo(170, i + 4, 340, i - 5, 512, i + 2);
       ctx.stroke();
     }
 
@@ -81,6 +116,8 @@ export class ClassroomScene {
     texture.wrapS = THREE.RepeatWrapping;
     texture.wrapT = THREE.RepeatWrapping;
     texture.repeat.set(2, 2);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 4;
     return texture;
   }
 
@@ -90,23 +127,83 @@ export class ClassroomScene {
     canvas.height = 512;
     const ctx = canvas.getContext('2d');
 
-    // Real school parquet/tile floor
-    ctx.fillStyle = '#cbb89d';
-    ctx.fillRect(0, 0, 512, 512);
+    // 4×4 grid of 30 cm laboratory vinyl tiles with grout joints
+    const tile = 128;
+    for (let ty = 0; ty < 4; ty++) {
+      for (let tx = 0; tx < 4; tx++) {
+        const shade = 218 + Math.floor(Math.random() * 14);
+        ctx.fillStyle = `rgb(${shade}, ${shade + 2}, ${shade + 1})`;
+        ctx.fillRect(tx * tile, ty * tile, tile, tile);
 
-    ctx.strokeStyle = '#a49177';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(4, 4, 504, 504);
+        // Faint vinyl marbling
+        for (let i = 0; i < 90; i++) {
+          ctx.fillStyle = Math.random() > 0.5
+            ? 'rgba(255, 255, 255, 0.20)'
+            : 'rgba(120, 128, 132, 0.10)';
+          ctx.fillRect(
+            tx * tile + Math.random() * tile,
+            ty * tile + Math.random() * tile,
+            1.5,
+            1.5
+          );
+        }
+      }
+    }
 
-    for (let i = 0; i < 150; i++) {
-      ctx.fillStyle = i % 2 === 0 ? '#bda88d' : '#dac9af';
-      ctx.fillRect(Math.random() * 512, Math.random() * 512, 4, 4);
+    // Grout joints
+    ctx.strokeStyle = '#a9aeac';
+    ctx.lineWidth = 4;
+    for (let i = 0; i <= 4; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * tile, 0);
+      ctx.lineTo(i * tile, 512);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, i * tile);
+      ctx.lineTo(512, i * tile);
+      ctx.stroke();
     }
 
     const texture = new THREE.CanvasTexture(canvas);
     texture.wrapS = THREE.RepeatWrapping;
     texture.wrapT = THREE.RepeatWrapping;
-    texture.repeat.set(12, 12);
+    texture.repeat.set(8, 8); // 32 tiles across a 16 m floor ≈ 50 cm tiles
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 8;
+    return texture;
+  }
+
+  createCeilingTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+
+    // Suspended 600×600 acoustic tile grid
+    ctx.fillStyle = '#f2f4f5';
+    ctx.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 900; i++) {
+      ctx.fillStyle = 'rgba(150, 158, 162, 0.10)';
+      ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
+    }
+    ctx.strokeStyle = '#c3c9cc';
+    ctx.lineWidth = 5;
+    for (let i = 0; i <= 4; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * 128, 0);
+      ctx.lineTo(i * 128, 512);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, i * 128);
+      ctx.lineTo(512, i * 128);
+      ctx.stroke();
+    }
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.set(6, 6);
+    texture.colorSpace = THREE.SRGBColorSpace;
     return texture;
   }
 
@@ -115,8 +212,8 @@ export class ClassroomScene {
     const floorGeo = new THREE.PlaneGeometry(16, 16);
     const floorMat = new THREE.MeshStandardMaterial({
       map: this.createFloorTexture(),
-      roughness: 0.45,
-      metalness: 0.05
+      roughness: 0.3,
+      metalness: 0.04
     });
     this.floor = new THREE.Mesh(floorGeo, floorMat);
     this.floor.rotation.x = -Math.PI / 2;
@@ -126,14 +223,19 @@ export class ClassroomScene {
 
     // Ceiling (White acoustic tiles)
     const ceilGeo = new THREE.PlaneGeometry(16, 16);
-    const ceilMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.9 });
+    const ceilMat = new THREE.MeshStandardMaterial({
+      map: this.createCeilingTexture(),
+      color: 0xffffff,
+      roughness: 0.92,
+      emissive: 0x6d727a
+    });
     const ceiling = new THREE.Mesh(ceilGeo, ceilMat);
     ceiling.position.y = 3.8;
     ceiling.rotation.x = Math.PI / 2;
     this.group.add(ceiling);
 
-    // Walls (Soft warm cream classroom paint with wood baseboard)
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0xeae6df, roughness: 0.75 });
+    // Walls (Lab-grade washable paint with grey skirting)
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0xe9edef, roughness: 0.82 });
 
     // Front Wall (Z = -7.5)
     const frontWall = new THREE.Mesh(new THREE.PlaneGeometry(16, 3.8), wallMat);
@@ -158,45 +260,48 @@ export class ClassroomScene {
     rightWall.rotation.y = -Math.PI / 2;
     this.group.add(rightWall);
 
-    // Wooden baseboards along bottom of walls
-    const bbMat = new THREE.MeshStandardMaterial({ color: 0x5c4028, roughness: 0.4 });
+    // Vinyl cove skirting along all walls
+    const bbMat = new THREE.MeshStandardMaterial({ color: 0xaeb6bc, roughness: 0.5 });
     const bbFront = new THREE.Mesh(new THREE.BoxGeometry(16, 0.14, 0.04), bbMat);
     bbFront.position.set(0, 0.07, -7.48);
     this.group.add(bbFront);
+
+    const bbBack = new THREE.Mesh(new THREE.BoxGeometry(16, 0.14, 0.04), bbMat);
+    bbBack.position.set(0, 0.07, 7.48);
+    this.group.add(bbBack);
+
+    const bbLeft = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.14, 16), bbMat);
+    bbLeft.position.set(-7.48, 0.07, 0);
+    this.group.add(bbLeft);
+
+    const bbRight = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.14, 16), bbMat);
+    bbRight.position.set(7.48, 0.07, 0);
+    this.group.add(bbRight);
   }
 
   createFrontChalkboard() {
     const boardGroup = new THREE.Group();
     boardGroup.position.set(0, 2.0, -7.42);
 
-    // Wooden Chalkboard Frame
-    const frameGeo = new THREE.BoxGeometry(6.2, 2.1, 0.05);
-    const frameMat = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.4 });
-    const frame = new THREE.Mesh(frameGeo, frameMat);
-    boardGroup.add(frame);
-
-    // Chalk tray at bottom with chalk sticks and eraser
-    const trayGeo = new THREE.BoxGeometry(6.2, 0.04, 0.12);
-    const tray = new THREE.Mesh(trayGeo, frameMat);
-    tray.position.set(0, -1.05, 0.04);
-    boardGroup.add(tray);
-
-    // White & Yellow Chalk sticks on tray
-    [ -0.4, -0.2, 0.1, 0.3 ].forEach((cx, idx) => {
-      const chalkGeo = new THREE.CylinderGeometry(0.007, 0.007, 0.06, 8);
-      const chalkMat = new THREE.MeshStandardMaterial({ color: idx % 2 === 0 ? 0xffffff : 0xfef08a });
-      const chalk = new THREE.Mesh(chalkGeo, chalkMat);
-      chalk.rotation.z = Math.PI / 2;
-      chalk.position.set(cx, -1.03, 0.04);
-      boardGroup.add(chalk);
+    // Aluminium whiteboard frame with mitred rails and corner caps
+    const alu = mat(0xaab4bd, 0.3, 0.85);
+    put(boardGroup, rbox(6.1, 2.05, 0.04, 0.008), mat(0x7b858e, 0.5, 0.5));
+    [-1, 1].forEach(sign => {
+      put(boardGroup, rbox(6.14, 0.07, 0.075, 0.02), alu, 0, sign * 1.01, 0.02);
+      put(boardGroup, rbox(0.07, 2.05, 0.075, 0.02), alu, sign * 3.04, 0, 0.02);
+      [-1, 1].forEach(sy => put(boardGroup, rbox(0.11, 0.11, 0.085, 0.025), darkSteel(), sign * 3.04, sy * 1.01, 0.022));
     });
 
-    // Board Eraser
-    const eraserGeo = new THREE.BoxGeometry(0.12, 0.035, 0.06);
-    const eraserMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.8 });
-    const eraser = new THREE.Mesh(eraserGeo, eraserMat);
-    eraser.position.set(-0.7, -1.03, 0.04);
-    boardGroup.add(eraser);
+    // Marker tray, pens with caps and a felt eraser
+    put(boardGroup, rbox(5.6, 0.025, 0.14, 0.01), alu, 0, -1.07, 0.08);
+    put(boardGroup, rbox(5.6, 0.035, 0.012, 0.005), alu, 0, -1.055, 0.148);
+    [0x1d4ed8, 0xdc2626, 0x0f172a, 0x0f766e].forEach((color, idx) => {
+      const x = -0.55 + idx * 0.2;
+      put(boardGroup, cylinder(0.014, 0.014, 0.11, 14), mat(0xf1f5f9, 0.35), x, -1.043, 0.085).rotation.z = Math.PI / 2;
+      put(boardGroup, cylinder(0.016, 0.016, 0.045, 14), mat(color, 0.35), x + 0.07, -1.043, 0.085).rotation.z = Math.PI / 2;
+    });
+    put(boardGroup, rbox(0.16, 0.03, 0.065, 0.012), mat(0x334155, 0.5), 0.48, -1.032, 0.085);
+    put(boardGroup, rbox(0.16, 0.018, 0.065, 0.006), mat(0x94a3b8, 0.95), 0.48, -1.052, 0.085);
 
     // Chalkboard Canvas Surface
     this.chalkCanvas = document.createElement('canvas');
@@ -206,9 +311,9 @@ export class ClassroomScene {
     this.chalkTex = new THREE.CanvasTexture(this.chalkCanvas);
 
     const surfaceGeo = new THREE.PlaneGeometry(6.0, 1.95);
-    const surfaceMat = new THREE.MeshStandardMaterial({ map: this.chalkTex, roughness: 0.8 });
+    const surfaceMat = new THREE.MeshStandardMaterial({ map: this.chalkTex, roughness: 0.3, metalness: 0.02 });
     this.chalkSurface = new THREE.Mesh(surfaceGeo, surfaceMat);
-    this.chalkSurface.position.z = 0.032;
+    this.chalkSurface.position.z = 0.038;
     this.chalkSurface.userData = { isChalkboard: true, name: 'กระดานดำ (คลิกเพื่อเปลี่ยนหน้าเนื้อหา)' };
     this.interactiveObjects.push(this.chalkSurface);
     boardGroup.add(this.chalkSurface);
@@ -226,44 +331,59 @@ export class ClassroomScene {
     const h = this.chalkCanvas.height;
     const page = this.chalkboardPages[this.currentChalkPage];
 
-    // Dark slate green chalkboard paint
-    ctx.fillStyle = '#1b3426';
+    // Clean whiteboard surface with faint marker ghosting
+    ctx.fillStyle = '#f7f9fa';
     ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.05)';
+    for (let i = 0; i < 26; i++) {
+      ctx.fillRect(Math.random() * w, Math.random() * h, 90 + Math.random() * 160, 2);
+    }
 
-    // Chalk texture dust
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+    // Blue accent stripe + inner frame
+    ctx.fillStyle = '#1d4ed8';
+    ctx.fillRect(0, 0, 14, h);
+    ctx.strokeStyle = 'rgba(29, 78, 216, 0.28)';
     ctx.lineWidth = 3;
-    ctx.strokeRect(16, 16, w - 32, h - 32);
+    ctx.strokeRect(30, 22, w - 60, h - 44);
 
-    // Title in bright chalk yellow
-    ctx.fillStyle = '#fef08a';
+    // Title in blue marker
+    ctx.fillStyle = '#1d4ed8';
     ctx.font = 'bold 44px sans-serif';
-    ctx.fillText(page.title, 50, 75);
+    ctx.fillText(page.title, 56, 82);
 
-    // Subtitle in chalk green
-    ctx.fillStyle = '#86efac';
+    // Subtitle in teal marker
+    ctx.fillStyle = '#0f766e';
     ctx.font = '26px sans-serif';
-    ctx.fillText(page.sub, 50, 125);
+    ctx.fillText(page.sub, 56, 132);
 
-    // Chalk line separator
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+    // Marker separator line
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.22)';
     ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.moveTo(50, 150);
-    ctx.lineTo(w - 50, 150);
+    ctx.moveTo(56, 158);
+    ctx.lineTo(w - 56, 158);
     ctx.stroke();
 
-    // Notes written in white chalk
-    ctx.fillStyle = '#ffffff';
+    // Notes in dark marker
+    ctx.fillStyle = '#1e293b';
     ctx.font = '32px sans-serif';
     page.notes.forEach((line, idx) => {
-      ctx.fillText(line, 60, 225 + idx * 65);
+      ctx.fillText(line, 66, 232 + idx * 66);
     });
 
+    // Lab SOP badge
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(w - 232, 34, 176, 52);
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('LAB SOP', w - 144, 68);
+    ctx.textAlign = 'left';
+
     // Page indicator at bottom
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = '#64748b';
     ctx.font = '22px sans-serif';
-    ctx.fillText(`[คลิกที่กระดานเพื่อเปลี่ยนหน้าเนื้อหา | หน้า ${this.currentChalkPage + 1} / ${this.chalkboardPages.length}]`, 60, h - 40);
+    ctx.fillText(`[แตะ/คลิกที่ไวท์บอร์ดเพื่อเปลี่ยนหน้า | หน้า ${this.currentChalkPage + 1} / ${this.chalkboardPages.length}]`, 66, h - 40);
 
     this.chalkTex.needsUpdate = true;
   }
@@ -274,98 +394,68 @@ export class ClassroomScene {
   }
 
   createWallClock(parent) {
-    const clockGroup = new THREE.Group();
-    clockGroup.position.set(0, 1.45, 0.05);
-
-    // Frame
-    const rim = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.3, 0.3, 0.04, 32),
-      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4 })
-    );
-    rim.rotation.x = Math.PI / 2;
-    clockGroup.add(rim);
-
-    // Face
-    const canvas = document.createElement('canvas');
-    canvas.width = 256;
-    canvas.height = 256;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(128, 128, 122, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#0f172a';
-    ctx.font = 'bold 24px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].forEach((n, i) => {
-      const a = (i / 12) * Math.PI * 2;
-      ctx.fillText(n.toString(), 128 + Math.sin(a) * 95, 128 - Math.cos(a) * 95);
+    const face = canvasTexture(256, 256, ctx => {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.fillStyle = '#0f172a';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = 'bold 26px sans-serif';
+      for (let i = 0; i < 60; i++) {
+        const a = (i / 60) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(128 + Math.sin(a) * 116, 128 - Math.cos(a) * 116, i % 5 ? 1.5 : 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      for (let n = 1; n <= 12; n++) {
+        const a = (n / 12) * Math.PI * 2;
+        ctx.fillText(String(n), 128 + Math.sin(a) * 92, 128 - Math.cos(a) * 92);
+      }
     });
-
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.moveTo(128, 128);
-    ctx.lineTo(190, 128);
-    ctx.stroke();
-
-    ctx.lineWidth = 8;
-    ctx.beginPath();
-    ctx.moveTo(128, 128);
-    ctx.lineTo(85, 90);
-    ctx.stroke();
-
-    const tex = new THREE.CanvasTexture(canvas);
-    const face = new THREE.Mesh(new THREE.CircleGeometry(0.28, 32), new THREE.MeshBasicMaterial({ map: tex }));
-    face.position.z = 0.022;
-    clockGroup.add(face);
-
-    parent.add(clockGroup);
+    this.clock = wallClock(0.3, face);
+    this.clock.position.set(0, 1.45, 0.05);
+    parent.add(this.clock);
   }
 
   createTeacherDesk() {
     const deskGroup = new THREE.Group();
     deskGroup.position.set(-2.6, 0.75, -5.8);
+    addContactShadow(deskGroup, 1.95, 1.2, -0.74, 0.3);
 
-    const woodTex = this.createWoodDeskTexture();
-
-    // Tabletop
-    const top = new THREE.Mesh(
-      new THREE.BoxGeometry(1.6, 0.06, 0.9),
-      new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.3 })
-    );
-    deskGroup.add(top);
-
-    // Legs
-    const legGeo = new THREE.BoxGeometry(0.06, 0.72, 0.06);
-    const legMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7 });
-    [[-0.75, -0.4], [0.75, -0.4], [-0.75, 0.4], [0.75, 0.4]].forEach(([lx, lz]) => {
-      const leg = new THREE.Mesh(legGeo, legMat);
-      leg.position.set(lx, -0.36, lz);
-      deskGroup.add(leg);
+    const oak = mat(0x8a6240, 0.45);
+    const oakDark = mat(0x6e4c31, 0.5);
+    put(deskGroup, rbox(1.6, 0.055, 0.82, 0.018, 3), oak);
+    put(deskGroup, rbox(1.46, 0.5, 0.03, 0.008), oakDark, 0, -0.29, 0.34);
+    // Drawer pedestal
+    put(deskGroup, rbox(0.42, 0.69, 0.7, 0.012), oakDark, 0.52, -0.375, -0.02);
+    [-0.15, -0.37, -0.59].forEach(y => {
+      put(deskGroup, rbox(0.37, 0.19, 0.018, 0.006), oak, 0.52, y, -0.378);
+      put(deskGroup, rbox(0.12, 0.016, 0.02, 0.006), chrome(), 0.52, y + 0.045, -0.397);
+    });
+    [[-0.74, -0.34], [-0.74, 0.34]].forEach(([x, z]) => {
+      put(deskGroup, rbox(0.06, 0.72, 0.06, 0.015), darkSteel(), x, -0.385, z);
     });
 
-    // Teacher's chair
-    this.createStudentChair(deskGroup, 0, -0.75, -0.6);
+    const chair = labStool();
+    chair.position.set(0, -0.75, -0.62);
+    deskGroup.add(chair);
 
-    // Books & Teacher attendance folder on desk
-    const book = new THREE.Mesh(
-      new THREE.BoxGeometry(0.3, 0.04, 0.22),
-      new THREE.MeshStandardMaterial({ color: 0x0284c7 })
-    );
-    book.position.set(-0.35, 0.05, 0.1);
-    book.rotation.y = 0.15;
-    deskGroup.add(book);
-
-    // Pen cup
-    const cup = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.04, 0.04, 0.1, 16),
-      new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8 })
-    );
-    cup.position.set(0.45, 0.08, -0.2);
-    deskGroup.add(cup);
+    // Laptop, books, mug with pens
+    const shell = mat(0x9aa2ac, 0.3, 0.8);
+    put(deskGroup, rbox(0.34, 0.016, 0.23, 0.007), shell, 0.02, 0.037, -0.05);
+    put(deskGroup, rbox(0.29, 0.003, 0.11, 0.001), rubber(), 0.02, 0.046, -0.08);
+    const lid = put(deskGroup, rbox(0.34, 0.23, 0.01, 0.004), shell, 0.02, 0.145, 0.095);
+    lid.rotation.x = 0.3;
+    [[0x0284c7, 0], [0xb91c1c, 1], [0x15803d, 2]].forEach(([color, i]) => {
+      const book = put(deskGroup, rbox(0.25 - i * 0.015, 0.032, 0.18, 0.006), mat(color, 0.6), -0.52, 0.044 + i * 0.033, 0.06);
+      book.rotation.y = i * 0.14;
+      put(deskGroup, rbox(0.235 - i * 0.015, 0.022, 0.004, 0.001), mat(0xf8f4e8, 0.8), -0.52, 0.044 + i * 0.033, -0.029).rotation.y = i * 0.14;
+    });
+    put(deskGroup, lathe([[0.0001, 0], [0.038, 0], [0.042, 0.1], [0.036, 0.1], [0.033, 0.01]]), mat(0xf4f6f7, 0.25), 0.45, 0.028, -0.2);
+    put(deskGroup, new THREE.TorusGeometry(0.025, 0.007, 8, 18), mat(0xf4f6f7, 0.25), 0.492, 0.08, -0.2);
+    [0x2563eb, 0xdc2626, 0x111827].forEach((color, i) => {
+      put(deskGroup, cylinder(0.0045, 0.0045, 0.15, 8), mat(color, 0.4), 0.44 + i * 0.01, 0.135, -0.2).rotation.z = (i - 1) * 0.15;
+    });
 
     this.group.add(deskGroup);
   }
@@ -391,202 +481,113 @@ export class ClassroomScene {
     // 4. Middle Right Pod: Station 4 - Blood Typing Lab Bench
     this.benchBloodTyping = this.createSchoolLabDesk(new THREE.Vector3(2.2, 0.78, 1.8), woodTex, false);
 
-    // 5. Back Student Pods (authentic school classroom atmosphere)
-    this.createSchoolLabDesk(new THREE.Vector3(-2.2, 0.78, 5.2), woodTex, true);
-    this.createSchoolLabDesk(new THREE.Vector3(2.2, 0.78, 5.2), woodTex, true);
+    // 5. Back benches: the animal experiments (lungs and frog)
+    this.createSchoolLabDesk(new THREE.Vector3(-2.2, 0.78, 5.2), woodTex, false);
+    this.createSchoolLabDesk(new THREE.Vector3(2.2, 0.78, 5.2), woodTex, false);
   }
 
   createSchoolLabDesk(pos, woodTex, isBackground = false) {
-    const pod = new THREE.Group();
+    const top = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.32, metalness: 0.1 });
+    const pod = labBench(2.4, 1.05, pos.y, top);
     pod.position.copy(pos);
+    addContactShadow(pod, 2.75, 1.5, -pos.y + 0.012, 0.34);
 
-    // Wooden tabletop (standard school lab desk: 2.4m wide, 1.0m deep)
-    const top = new THREE.Mesh(
-      new THREE.BoxGeometry(2.4, 0.06, 1.05),
-      new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.35 })
-    );
-    top.receiveShadow = true;
-    top.castShadow = true;
-    pod.add(top);
-
-    // Steel leg frame
-    const legGeo = new THREE.BoxGeometry(0.06, pos.y, 0.06);
-    const legMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.8, roughness: 0.3 });
-    [[-1.15, -0.48], [1.15, -0.48], [-1.15, 0.48], [1.15, 0.48]].forEach(([lx, lz]) => {
-      const leg = new THREE.Mesh(legGeo, legMat);
-      leg.position.set(lx, -pos.y / 2, lz);
-      pod.add(leg);
+    [-0.6, 0.6].forEach(x => {
+      const stool = labStool();
+      stool.position.set(x, -pos.y, 0.75);
+      stool.rotation.y = x;
+      pod.add(stool);
     });
 
-    // 2 Student Chairs at each desk
-    this.createStudentChair(pod, -0.6, -pos.y, 0.75);
-    this.createStudentChair(pod, 0.6, -pos.y, 0.75);
+    // Brass gas taps at the rear edge of every wet bench
+    [-0.85, 0.85].forEach(gx => {
+      const tap = createGasTap();
+      tap.position.set(gx, 0.03, -0.42);
+      pod.add(tap);
+    });
 
-    // Student notebooks and pencil case on background desks
+    // Back benches are free of experiments: give them a sink and study items
     if (isBackground) {
-      const nb1 = new THREE.Mesh(
-        new THREE.BoxGeometry(0.25, 0.02, 0.32),
-        new THREE.MeshStandardMaterial({ color: 0x10b981 })
-      );
-      nb1.position.set(-0.6, 0.04, 0);
-      pod.add(nb1);
-
-      const nb2 = new THREE.Mesh(
-        new THREE.BoxGeometry(0.25, 0.02, 0.32),
-        new THREE.MeshStandardMaterial({ color: 0xf59e0b })
-      );
-      nb2.position.set(0.6, 0.04, 0.05);
-      nb2.rotation.y = 0.1;
-      pod.add(nb2);
+      const sink = faucet();
+      sink.position.set(0, 0.03, -0.3);
+      pod.add(sink);
+      [[0x10b981, -0.6, -0.04], [0xf59e0b, 0.6, 0.1]].forEach(([color, x, turn]) => {
+        const book = new THREE.Group();
+        put(book, rbox(0.25, 0.022, 0.32, 0.006), mat(color, 0.55));
+        put(book, rbox(0.235, 0.016, 0.3, 0.003), mat(0xfaf8f0, 0.8), 0.01, 0, 0);
+        put(book, rbox(0.25, 0.004, 0.32, 0.002), mat(color, 0.55), 0, 0.011, 0);
+        put(book, cylinder(0.006, 0.006, 0.17, 10), mat(0x1d4ed8, 0.3, 0.3), 0.18, -0.004, 0).rotation.x = Math.PI / 2;
+        book.position.set(x, 0.042, 0.05);
+        book.rotation.y = turn;
+        pod.add(book);
+      });
+      const flask = beaker(0.055, 0.13, { liquid: 0x38bdf8, fill: 0.55 });
+      flask.position.set(-0.95, 0.03, -0.2);
+      pod.add(flask);
+      const bottle = reagentBottle(0x9a5a1d, 0.17, 0xf4f6f7);
+      bottle.position.set(0.98, 0.03, -0.2);
+      pod.add(bottle);
     }
 
     this.group.add(pod);
     return pod;
   }
 
-  createStudentChair(parent, x, floorY, z) {
-    const chair = new THREE.Group();
-    chair.position.set(x, 0, z);
-
-    const woodMat = new THREE.MeshStandardMaterial({ color: 0xa87140, roughness: 0.4 });
-    const metalMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8 });
-
-    // Seat
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.03, 0.4), woodMat);
-    seat.position.y = floorY + 0.46;
-    chair.add(seat);
-
-    // Backrest
-    const back = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.025), woodMat);
-    back.position.set(0, floorY + 0.75, 0.18);
-    chair.add(back);
-
-    // Legs
-    const legGeo = new THREE.CylinderGeometry(0.014, 0.014, 0.46, 12);
-    [[-0.18, -0.16], [0.18, -0.16], [-0.18, 0.16], [0.18, 0.16]].forEach(([lx, lz]) => {
-      const leg = new THREE.Mesh(legGeo, metalMat);
-      leg.position.set(lx, floorY + 0.23, lz);
-      chair.add(leg);
-    });
-
-    parent.add(chair);
-  }
-
   createWindows() {
-    const winGroup = new THREE.Group();
-    winGroup.position.set(-7.48, 2.1, 0);
+    const view = canvasTexture(512, 384, ctx => {
+      const sky = ctx.createLinearGradient(0, 0, 0, 260);
+      sky.addColorStop(0, '#9cc4e4');
+      sky.addColorStop(1, '#e8f2f8');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, 512, 384);
+      ctx.fillStyle = '#b9c4cc';
+      [[20, 170, 140, 120], [330, 190, 165, 100]].forEach(([x, y, w, h]) => {
+        ctx.fillRect(x, y, w, h);
+        ctx.fillStyle = '#7f97a8';
+        for (let wx = x + 12; wx < x + w - 14; wx += 26) {
+          for (let wy = y + 14; wy < y + h - 20; wy += 30) ctx.fillRect(wx, wy, 14, 18);
+        }
+        ctx.fillStyle = '#b9c4cc';
+      });
+      ['#5f8a5c', '#6f9b68', '#83ad74'].forEach((color, layer) => {
+        ctx.fillStyle = color;
+        for (let i = 0; i < 9; i++) {
+          ctx.beginPath();
+          ctx.arc(i * 66 + layer * 22, 290 + layer * 16 + (i % 2) * 14, 46 - layer * 8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+      ctx.fillStyle = '#9fb58f';
+      ctx.fillRect(0, 338, 512, 46);
+    });
 
     [-4.2, 0, 4.2].forEach(z => {
-      // Large classroom window frame
-      const frame = new THREE.Mesh(
-        new THREE.BoxGeometry(0.08, 2.2, 2.8),
-        new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.3 })
-      );
-      frame.position.set(0, 0, z);
-      winGroup.add(frame);
-
-      // Glass pane
-      const glass = new THREE.Mesh(
-        new THREE.PlaneGeometry(2.6, 2.0),
-        new THREE.MeshPhysicalMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.3, roughness: 0.1, transmission: 0.85 })
-      );
-      glass.rotation.y = Math.PI / 2;
-      glass.position.set(0.01, 0, z);
-      winGroup.add(glass);
-
-      // Outdoor sunny schoolyard canvas
-      const canvas = document.createElement('canvas');
-      canvas.width = 256;
-      canvas.height = 256;
-      const ctx = canvas.getContext('2d');
-      // Blue sky gradient
-      const sky = ctx.createLinearGradient(0, 0, 0, 160);
-      sky.addColorStop(0, '#38bdf8');
-      sky.addColorStop(1, '#bae6fd');
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, 256, 160);
-
-      // Green grass and trees
-      ctx.fillStyle = '#15803d';
-      ctx.fillRect(0, 160, 256, 96);
-      ctx.fillStyle = '#22c55e';
-      ctx.beginPath();
-      ctx.arc(80, 175, 65, 0, Math.PI * 2);
-      ctx.arc(180, 170, 75, 0, Math.PI * 2);
-      ctx.fill();
-
-      const tex = new THREE.CanvasTexture(canvas);
-      const outdoor = new THREE.Mesh(new THREE.PlaneGeometry(2.55, 1.95), new THREE.MeshBasicMaterial({ map: tex }));
-      outdoor.rotation.y = Math.PI / 2;
-      outdoor.position.set(-0.04, 0, z);
-      winGroup.add(outdoor);
+      const win = windowUnit(2.8, 2.2, view);
+      win.position.set(-7.44, 2.1, z);
+      win.rotation.y = Math.PI / 2;
+      this.group.add(win);
     });
-
-    this.group.add(winGroup);
   }
 
   createClassroomDecor() {
-    // 1. Biology Specimen Bookshelf on right wall
-    const shelfGroup = new THREE.Group();
-    shelfGroup.position.set(7.1, 1.6, -3.5);
+    // 1. Specimen cabinet on the right wall
+    const cabinet = specimenCabinet();
+    cabinet.position.set(7.2, 1.6, -3.5);
+    cabinet.rotation.y = -Math.PI / 2;
+    this.group.add(cabinet);
 
-    const shelfMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.4 });
-    // Backboard
-    const shelfBack = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.6, 2.4), shelfMat);
-    shelfBack.position.set(0.28, 0, 0);
-    shelfGroup.add(shelfBack);
+    // 2. Human skeleton in the front right corner
+    const bones = skeleton();
+    bones.position.set(6.2, 0, -6.2);
+    bones.rotation.y = -0.6;
+    bones.userData = { isSkeleton: true, name: 'หุ่นจำลองโครงกระดูกมนุษย์ (คลิกเพื่อศึกษา)' };
+    addContactShadow(bones, 1.0, 1.0, 0.012, 0.28);
+    this.interactiveObjects.push(bones);
+    this.group.add(bones);
 
-    // 4 Shelf Planks + Specimen Jars sitting visibly on shelves
-    const jarColors = [0x10b981, 0xf59e0b, 0x06b6d4, 0xef4444];
-    [-0.95, -0.25, 0.45, 1.15].forEach(py => {
-      const plank = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.04, 2.4), shelfMat);
-      plank.position.set(0, py, 0);
-      shelfGroup.add(plank);
-    });
-
-    [-0.82, -0.12, 0.58].forEach((sy, sidx) => {
-      for (let j = 0; j < 3; j++) {
-        const jar = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.08, 0.08, 0.22, 16),
-          new THREE.MeshPhysicalMaterial({ color: jarColors[(sidx + j) % 4], transparent: true, opacity: 0.78, roughness: 0.1 })
-        );
-        jar.position.set(-0.05, sy, -0.6 + j * 0.6);
-        shelfGroup.add(jar);
-      }
-    });
-
-    this.group.add(shelfGroup);
-
-    // 2. Human Skeleton Stand in front right corner
-    const skelGroup = new THREE.Group();
-    skelGroup.position.set(6.2, 0, -6.2);
-
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.35, 0.06, 24), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
-    base.position.y = 0.03;
-    skelGroup.add(base);
-
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.8, 12), new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8 }));
-    pole.position.y = 0.9;
-    skelGroup.add(pole);
-
-    // Skeleton Skull & Spine
-    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 16), new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.5 }));
-    skull.position.set(0, 1.65, 0.08);
-    skull.userData = { isSkeleton: true, name: 'หุ่นจำลองโครงกระดูกมนุษย์ (คลิกเพื่อศึกษา)' };
-    this.interactiveObjects.push(skull);
-    skelGroup.add(skull);
-
-    const ribcage = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.32, 8, 16), new THREE.MeshStandardMaterial({ color: 0xf1f5f9, wireframe: true }));
-    ribcage.position.set(0, 1.3, 0.08);
-    ribcage.userData = { isSkeleton: true, name: 'หุ่นจำลองโครงกระดูกมนุษย์ (คลิกเพื่อศึกษา)' };
-    this.interactiveObjects.push(ribcage);
-    skelGroup.add(ribcage);
-
-    this.group.add(skelGroup);
-
-    // 3. Educational Posters on walls
-    this.createPoster(new THREE.Vector3(7.48, 2.2, 2.0), -Math.PI / 2, 'ตารางธาตุและสารชีวโมเลกุล (Biomolecules)');
-    this.createPoster(new THREE.Vector3(-2.8, 2.2, 7.48), Math.PI, 'โครงสร้างเซลล์พืชและสัตว์ (Cell Anatomy)');
+    // 3. Educational posters on walls
+    this.createPoster(new THREE.Vector3(7.47, 2.2, 2.0), -Math.PI / 2, 'เซลล์สัตว์ (Animal Cell)');
+    this.createPoster(new THREE.Vector3(-2.8, 2.2, 7.47), Math.PI, 'เซลล์พืช (Plant Cell)');
   }
 
   createPoster(pos, rotY, title) {
@@ -607,16 +608,42 @@ export class ClassroomScene {
     ctx.textAlign = 'center';
     ctx.fillText(title, 256, 65);
 
-    // Simple educational illustration
-    ctx.fillStyle = '#10b981';
-    ctx.beginPath();
-    ctx.arc(256, 320, 140, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#0284c7';
-    ctx.beginPath();
-    ctx.arc(256, 320, 50, 0, Math.PI * 2);
-    ctx.fill();
+    // Labelled cell diagram
+    const isPlant = title.includes('Plant');
+    const blob = (x, y, rx, ry, fill, stroke, width = 5) => {
+      ctx.beginPath();
+      ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = width;
+      ctx.stroke();
+    };
+    if (isPlant) {
+      ctx.fillStyle = '#bbf7d0';
+      ctx.strokeStyle = '#15803d';
+      ctx.lineWidth = 18;
+      ctx.beginPath();
+      ctx.roundRect(70, 160, 372, 380, 46);
+      ctx.fill();
+      ctx.stroke();
+      blob(285, 385, 105, 115, '#bae6fd', '#0284c7');
+      [[140, 230], [235, 205], [370, 230], [130, 340], [150, 470], [300, 505], [390, 480]].forEach(([x, y]) => blob(x, y, 30, 17, '#22c55e', '#166534'));
+    } else {
+      blob(256, 350, 185, 195, '#fde2e4', '#e11d48', 9);
+      [[150, 420], [330, 460], [370, 300]].forEach(([x, y]) => blob(x, y, 40, 22, '#fb923c', '#9a3412'));
+      [[140, 290], [240, 480], [200, 220]].forEach(([x, y]) => blob(x, y, 20, 20, '#c4b5fd', '#6d28d9'));
+    }
+    const nx = isPlant ? 160 : 260;
+    blob(nx, isPlant ? 290 : 340, 56, 56, '#a78bfa', '#5b21b6');
+    blob(nx + 12, isPlant ? 280 : 330, 18, 18, '#5b21b6', '#5b21b6');
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 26px sans-serif';
+    ctx.textAlign = 'left';
+    const notes = isPlant
+      ? ['• ผนังเซลล์ (Cell Wall)', '• คลอโรพลาสต์ (Chloroplast)', '• แวคิวโอล (Vacuole)', '• นิวเคลียส (Nucleus)']
+      : ['• เยื่อหุ้มเซลล์ (Membrane)', '• ไมโทคอนเดรีย (Mitochondria)', '• ไรโบโซม (Ribosome)', '• นิวเคลียส (Nucleus)'];
+    notes.forEach((line, i) => ctx.fillText(line, 48, 610 + i * 38));
 
     const tex = new THREE.CanvasTexture(canvas);
     const poster = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.8), new THREE.MeshBasicMaterial({ map: tex }));
@@ -627,31 +654,46 @@ export class ClassroomScene {
 
   setupLighting() {
     // 1. Natural classroom hemisphere light (sky light + floor bounce)
-    const hemiLight = new THREE.HemisphereLight(0xfffbeb, 0x334155, 0.85);
+    const hemiLight = new THREE.HemisphereLight(0xfdf8ee, 0x6b625a, 0.7);
     this.group.add(hemiLight);
 
     // 2. Sunlight through the left windows (optimized static shadow caster)
-    const sunLight = new THREE.DirectionalLight(0xfff7ed, 1.2);
+    const sunLight = new THREE.DirectionalLight(0xfff0db, 1.65);
     sunLight.position.set(-10, 7, 3);
     sunLight.castShadow = true;
-    sunLight.shadow.mapSize.width = 1024;
-    sunLight.shadow.mapSize.height = 1024;
+    sunLight.shadow.mapSize.width = 2048;
+    sunLight.shadow.mapSize.height = 2048;
     sunLight.shadow.camera.near = 1;
     sunLight.shadow.camera.far = 25;
     sunLight.shadow.camera.left = -8;
     sunLight.shadow.camera.right = 8;
     sunLight.shadow.camera.top = 8;
     sunLight.shadow.camera.bottom = -8;
-    sunLight.shadow.bias = -0.0005;
+    sunLight.shadow.bias = -0.0004;
+    sunLight.shadow.normalBias = 0.02;
+    this.sunLight = sunLight;
     this.group.add(sunLight);
 
-    // 3. Fluorescent ceiling light fixtures (clean emissive glowing bars, zero point-light stutter)
-    const fixtureMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    [-3, 0, 3].forEach(x => {
-      [-2, 2, 5].forEach(z => {
-        const fix = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.05, 0.3), fixtureMat);
-        fix.position.set(x, 3.78, z);
-        this.group.add(fix);
+    // 3. Recessed 600×600 LED ceiling panels (4000K neutral lab light)
+    const panelMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: 0xf4f8ff,
+      emissiveIntensity: 2.6,
+      roughness: 0.35,
+      metalness: 0.0
+    });
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0xb2b9bf, metalness: 0.75, roughness: 0.4 });
+    [-4.2, 0, 4.2].forEach(x => {
+      [-4.6, 0, 4.6].forEach(z => {
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.04, 0.68), frameMat);
+        frame.position.set(x, 3.775, z);
+        frame.userData.noShadow = true;
+        this.group.add(frame);
+
+        const panel = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.02, 0.6), panelMat);
+        panel.position.set(x, 3.762, z);
+        panel.userData.noShadow = true;
+        this.group.add(panel);
       });
     });
 
@@ -662,7 +704,25 @@ export class ClassroomScene {
   }
 
   update(time) {
-    // Subtle animations
+    const hands = this.clock?.userData.hands;
+    if (!hands) return;
+    const now = new Date();
+    const sec = now.getSeconds();
+    const min = now.getMinutes() + sec / 60;
+    hands[0].rotation.z = -((now.getHours() % 12) + min / 60) * (Math.PI / 6);
+    hands[1].rotation.z = -min * (Math.PI / 30);
+    hands[2].rotation.z = -sec * (Math.PI / 30);
+  }
+
+  /** Re-allocate the static shadow map for the current device budget. */
+  setShadowMapSize(size) {
+    const shadow = this.sunLight?.shadow;
+    if (!shadow || shadow.mapSize.x === size) return;
+    shadow.mapSize.set(size, size);
+    if (shadow.map) {
+      shadow.map.dispose();
+      shadow.map = null;
+    }
   }
 
   setVisible(visible) {

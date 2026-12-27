@@ -4,7 +4,8 @@
   "description": "BioVerse VR: Ultra-Realistic Biology Virtual Laboratory & Cellular Odyssey on Web",
   "type": "module",
   "scripts": {
-    "start": "python3 server.py"
+    "start": "python3 server.py",
+    "dev": "python3 server.py"
   },
   "keywords": [
     "webxr",

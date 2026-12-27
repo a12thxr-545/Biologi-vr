@@ -1,6 +1,11 @@
 import * as THREE from 'three';
+import { compact } from './models/compact.js';
 import { BIOLOGY_DATA } from './quizData.js';
 import { sound } from './audio.js';
+import { fx } from './effects.js';
+import { panelBase, text, card } from './panelKit.js';
+import { mat, chrome, darkSteel, put, rbox, cylinder, sphere, lathe, tube, glassMat } from './models/kit.js';
+import { beaker as beakerModel, pipette, tubeRack } from './models/vessels.js';
 
 export class OsmosisStation {
   constructor(scene, basePosition = new THREE.Vector3(2.2, 0.81, -2.4)) {
@@ -29,11 +34,11 @@ export class OsmosisStation {
 
   initStation() {
     // 1. Station Tray Platform
-    const standGeo = new THREE.BoxGeometry(2.1, 0.03, 0.92);
-    const standMat = new THREE.MeshStandardMaterial({ color: 0x223042, metalness: 0.3, roughness: 0.4 });
-    const stand = new THREE.Mesh(standGeo, standMat);
-    stand.position.y = 0.015;
-    this.group.add(stand);
+    put(this.group, rbox(2.1, 0.022, 0.92, 0.01), mat(0x2c3a4d, 0.45, 0.25), 0, 0.011, 0);
+    [-1, 1].forEach(side => {
+      put(this.group, rbox(2.1, 0.016, 0.018, 0.007), chrome(), 0, 0.028, side * 0.451);
+      put(this.group, rbox(0.018, 0.016, 0.92, 0.007), chrome(), side * 1.041, 0.028, 0);
+    });
 
     // 2. Control Bar (Animal vs Plant switch)
     this.createModeSelector();
@@ -49,6 +54,10 @@ export class OsmosisStation {
 
     // 6. Student Lab Pipette Rack & Reagent Bottles
     this.createPipetteRack();
+
+    compact(this.plantWallMesh);
+    compact(this.aquaporinGroup, this.waterParticles);
+    compact(this.group, [this.cellStageGroup, this.aquaporinGroup]);
   }
 
   createModeSelector() {
@@ -78,7 +87,7 @@ export class OsmosisStation {
     const btnGroup = new THREE.Group();
     btnGroup.position.copy(pos);
 
-    const geo = new THREE.BoxGeometry(0.52, 0.04, 0.12);
+    const geo = rbox(0.52, 0.04, 0.12, 0.016, 3);
     const mat = new THREE.MeshStandardMaterial({ color: colorHex, metalness: 0.4, roughness: 0.2 });
     const mesh = new THREE.Mesh(geo, mat);
     btnGroup.add(mesh);
@@ -117,29 +126,8 @@ export class OsmosisStation {
       const bGroup = new THREE.Group();
       bGroup.position.set(b.x, 0.04, -0.2);
 
-      // Glass Beaker with graduation markings
-      const beaker = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.18, 0.17, 0.32, 24, 1, true),
-        new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, roughness: 0.1, transmission: 0.75, side: THREE.DoubleSide })
-      );
-      beaker.position.y = 0.16;
-      bGroup.add(beaker);
-
-      const bot = new THREE.Mesh(
-        new THREE.CircleGeometry(0.17, 24),
-        new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, side: THREE.DoubleSide })
-      );
-      bot.rotation.x = -Math.PI / 2;
-      bot.position.y = 0.005;
-      bGroup.add(bot);
-
-      // Solution liquid inside
-      const liquid = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.165, 0.16, 0.24, 24),
-        new THREE.MeshStandardMaterial({ color: b.color, transparent: true, opacity: 0.5, roughness: 0.1 })
-      );
-      liquid.position.y = 0.12;
-      bGroup.add(liquid);
+      const vessel = beakerModel(0.175, 0.32, { liquid: b.color, fill: 0.72, opacity: 0.45 });
+      bGroup.add(vessel);
 
       // Indicator ring around base
       const ringMat = new THREE.MeshBasicMaterial({
@@ -178,10 +166,8 @@ export class OsmosisStation {
       label.rotation.x = -Math.PI / 10;
       bGroup.add(label);
 
-      beaker.userData = { isBeaker: true, tonicityId: b.id, name: `บีกเกอร์ ${b.title} (${b.sub}) - คลิกเพื่อทดลองสารละลายนี้` };
-      liquid.userData = { isBeaker: true, tonicityId: b.id, name: `บีกเกอร์ ${b.title} (${b.sub}) - คลิกเพื่อทดลองสารละลายนี้` };
-      this.interactiveObjects.push(beaker);
-      this.interactiveObjects.push(liquid);
+      vessel.userData = { isBeaker: true, tonicityId: b.id, name: `บีกเกอร์ ${b.title} (${b.sub}) - คลิกเพื่อทดลองสารละลายนี้` };
+      this.interactiveObjects.push(vessel);
 
       this.beakerMeshes[b.id] = { group: bGroup, ring, ringMat };
       this.group.add(bGroup);
@@ -194,22 +180,37 @@ export class OsmosisStation {
 
     // Animal Cell Group
     this.animalCellGroup = new THREE.Group();
-    const rbcGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.06, 32);
-    const pos = rbcGeo.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const y = pos.getY(i);
-      const z = pos.getZ(i);
-      const dist = Math.sqrt(x * x + z * z);
-      if (dist < 0.12 && Math.abs(y) > 0.01) {
-        pos.setY(i, y * 0.35);
-      }
+    // Biconcave disc: thin centre, thick rounded rim
+    const half = [];
+    for (let i = 0; i <= 20; i++) {
+      const u = i / 20;
+      const h = 0.5 * Math.sqrt(Math.max(0, 1 - u * u)) * (0.21 + 2.0 * u * u - 1.12 * u ** 4) * 0.12;
+      half.push([Math.max(0.0001, u * 0.18), h]);
     }
-    rbcGeo.computeVertexNormals();
+    const profile = [...half.map(([x, y]) => [x, -y]), ...half.slice(0, -1).reverse()];
+    const rbcGeo = lathe(profile, 48);
 
     this.animalCellMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.3, metalness: 0.1 });
     this.animalCellMesh = new THREE.Mesh(rbcGeo, this.animalCellMat);
     this.animalCellGroup.add(this.animalCellMesh);
+
+    // Morph target: the spiky (crenated) outline of a cell losing water
+    const base = rbcGeo.attributes.position;
+    const spiky = base.clone();
+    const v = new THREE.Vector3();
+    for (let i = 0; i < spiky.count; i++) {
+      v.fromBufferAttribute(base, i);
+      const radius = Math.hypot(v.x, v.z) / 0.18;
+      const angle = Math.atan2(v.z, v.x);
+      const spike = Math.pow(Math.max(0, Math.cos(angle * 11)), 6) * radius ** 3;
+      v.x *= 1 + spike * 0.32;
+      v.z *= 1 + spike * 0.32;
+      v.y *= 1 + Math.sin(angle * 9 + radius * 7) * 0.45;
+      spiky.setXYZ(i, v.x, v.y, v.z);
+    }
+    rbcGeo.morphAttributes.position = [spiky];
+    this.animalCellMesh.updateMorphTargets();
+    this.animalCellMesh.rotation.x = 0.55; // show the dimple to the student
 
     // Lysis fragments
     this.fragments = [];
@@ -224,14 +225,29 @@ export class OsmosisStation {
 
     // Plant Cell Group
     this.plantCellGroup = new THREE.Group();
-    const wallGeo = new THREE.BoxGeometry(0.36, 0.28, 0.28);
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x15803d, wireframe: true, roughness: 0.4 });
-    this.plantWallMesh = new THREE.Mesh(wallGeo, wallMat);
+    // Cell wall: rounded frame of struts so the protoplast stays visible
+    this.plantWallMesh = new THREE.Group();
+    const wallMat = mat(0x3f7d3a, 0.6);
+    const [w, h, d] = [0.37, 0.29, 0.29];
+    [-1, 1].forEach(a => [-1, 1].forEach(c => {
+      put(this.plantWallMesh, rbox(w, 0.022, 0.022, 0.01), wallMat, 0, (a * h) / 2, (c * d) / 2);
+      put(this.plantWallMesh, rbox(0.022, h, 0.022, 0.01), wallMat, (a * w) / 2, 0, (c * d) / 2);
+      put(this.plantWallMesh, rbox(0.022, 0.022, d, 0.01), wallMat, (a * w) / 2, (c * h) / 2, 0);
+    }));
     this.plantCellGroup.add(this.plantWallMesh);
 
-    const protoGeo = new THREE.BoxGeometry(0.34, 0.26, 0.26);
+    const protoGeo = rbox(0.34, 0.26, 0.26, 0.055, 4);
     this.plantProtoMat = new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.3, transparent: true, opacity: 0.8 });
+    this.plantProtoMat.opacity = 0.55;
+    this.plantProtoMat.depthWrite = false;
     this.plantProtoMesh = new THREE.Mesh(protoGeo, this.plantProtoMat);
+    // Chloroplasts and nucleus travel with the protoplast as it shrinks
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      const chloro = put(this.plantProtoMesh, sphere(0.022, 12, 8), mat(0x1f8a3b, 0.55), Math.cos(a) * 0.13, ((i % 3) - 1) * 0.075, Math.sin(a) * 0.095);
+      chloro.scale.set(1.25, 0.6, 1);
+    }
+    put(this.plantProtoMesh, sphere(0.04, 18, 14), mat(0x7c3aed, 0.45), -0.09, 0.05, 0.06);
     this.plantCellGroup.add(this.plantProtoMesh);
 
     const vacGeo = new THREE.SphereGeometry(0.09, 16, 16);
@@ -244,6 +260,19 @@ export class OsmosisStation {
 
     this.group.add(this.cellStageGroup);
 
+    // Water molecules around the cell, streaming with the osmotic gradient
+    this.molecules = new THREE.InstancedMesh(
+      new THREE.SphereGeometry(0.009, 8, 6),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0b5f86, roughness: 0.2 }),
+      56
+    );
+    this.molecules.raycast = () => {};
+    this.moleculeSeeds = Array.from({ length: 56 }, () => ({
+      dir: new THREE.Vector3().randomDirection(),
+      phase: Math.random()
+    }));
+    this.cellStageGroup.add(this.molecules);
+
     // Observation Board
     this.createObservationBoard();
   }
@@ -255,8 +284,12 @@ export class OsmosisStation {
     this.infoCtx = this.infoCanvas.getContext('2d');
 
     this.infoTex = new THREE.CanvasTexture(this.infoCanvas);
-    const board = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.7), new THREE.MeshBasicMaterial({ map: this.infoTex }));
+    this.infoTex.colorSpace = THREE.SRGBColorSpace;
+    this.infoTex.anisotropy = 8;
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.7), new THREE.MeshBasicMaterial({ map: this.infoTex, toneMapped: false, color: 0xe8ebef }));
     board.position.set(0, 1.3, -0.5);
+    put(this.group, rbox(1.46, 0.76, 0.03, 0.012), darkSteel(), 0, 1.3, -0.518);
+    [-0.6, 0.6].forEach(x => put(this.group, cylinder(0.014, 0.014, 0.92, 14), chrome(), x, 0.48, -0.53));
     this.group.add(board);
 
     this.updateObservationBoard();
@@ -266,25 +299,25 @@ export class OsmosisStation {
     this.aquaporinGroup = new THREE.Group();
     this.aquaporinGroup.position.set(0, 0.95, -0.15);
 
-    const headGeo = new THREE.SphereGeometry(0.012, 8, 8);
-    const headMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.3 });
-
-    for (let x = -0.15; x <= 0.15; x += 0.035) {
-      if (Math.abs(x) < 0.04) continue;
-      const topHead = new THREE.Mesh(headGeo, headMat);
-      topHead.position.set(x, 0.045, 0);
-      this.aquaporinGroup.add(topHead);
-
-      const botHead = new THREE.Mesh(headGeo, headMat);
-      botHead.position.set(x, -0.045, 0);
-      this.aquaporinGroup.add(botHead);
+    const headGeo = sphere(0.011, 12, 10);
+    const headMat = mat(0x38bdf8, 0.35);
+    const tailMat = mat(0xfbbf24, 0.6);
+    for (const z of [-0.022, 0, 0.022]) {
+      for (let i = 0; i < 17; i++) {
+        const x = -0.2 + i * 0.025;
+        if (Math.abs(x) < 0.045) continue;
+        [-1, 1].forEach(side => {
+          put(this.aquaporinGroup, headGeo, headMat, x, side * 0.045, z);
+          [-0.005, 0.005].forEach(dx => {
+            put(this.aquaporinGroup, tube([[x + dx, side * 0.037, z], [x + dx * 1.8, side * 0.022, z], [x + dx, side * 0.006, z]], 0.0022, 6, 5), tailMat);
+          });
+        });
+      }
     }
-
-    const channel = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.032, 0.032, 0.11, 16, 1, true),
-      new THREE.MeshStandardMaterial({ color: 0x8b5cf6, roughness: 0.2, side: THREE.DoubleSide })
-    );
-    this.aquaporinGroup.add(channel);
+    // Hourglass-shaped channel protein
+    const channel = put(this.aquaporinGroup, lathe([[0.042, -0.065], [0.036, -0.045], [0.018, 0], [0.036, 0.045], [0.042, 0.065]], 8), glassMat(0x8b5cf6, 0.55));
+    channel.castShadow = false;
+    [-1, 1].forEach(side => put(this.aquaporinGroup, new THREE.TorusGeometry(0.042, 0.006, 8, 24), mat(0x6d28d9, 0.35), 0, side * 0.065, 0).rotation.x = Math.PI / 2);
 
     for (let p = 0; p < 30; p++) {
       const part = new THREE.Mesh(new THREE.SphereGeometry(0.007, 8, 8), new THREE.MeshBasicMaterial({ color: 0x67e8f9 }));
@@ -300,31 +333,13 @@ export class OsmosisStation {
     const rackGroup = new THREE.Group();
     rackGroup.position.set(0.65, 0.02, 0.3);
 
-    // Stand
-    const stand = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.02, 0.12), new THREE.MeshStandardMaterial({ color: 0x475569 }));
-    rackGroup.add(stand);
-
-    // 2 Pipettes resting on stand
-    [-0.04, 0.04].forEach(px => {
-      const pip = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.006, 0.003, 0.16, 12),
-        new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.7 })
-      );
-      pip.position.set(px, 0.09, 0);
-      pip.rotation.z = 0.1;
-      rackGroup.add(pip);
-
-      const bulb = new THREE.Mesh(
-        new THREE.SphereGeometry(0.014, 12, 12),
-        new THREE.MeshStandardMaterial({ color: 0xef4444 })
-      );
-      bulb.position.set(px - 0.01, 0.17, 0);
-      rackGroup.add(bulb);
-
+    rackGroup.add(tubeRack(0.2, 0x475569));
+    [[-0.045, 0xef4444], [0.045, 0x2563eb]].forEach(([x, color]) => {
+      const pip = pipette(color);
+      pip.position.set(x, 0.018, -0.03);
       pip.userData = { isPipette: true, name: 'หลอดหยดสารละลาย (คลิกเพื่อเปลี่ยนสารทดสอบ)' };
-      bulb.userData = pip.userData;
       this.interactiveObjects.push(pip);
-      this.interactiveObjects.push(bulb);
+      rackGroup.add(pip);
     });
 
     this.group.add(rackGroup);
@@ -359,62 +374,38 @@ export class OsmosisStation {
 
   updateObservationBoard() {
     const ctx = this.infoCtx;
-    const w = this.infoCanvas.width;
-    const h = this.infoCanvas.height;
+    const { width: w, height: h } = this.infoCanvas;
     const tData = BIOLOGY_DATA.tonicity[this.activeTonicity];
     const isAnimal = this.cellType === 'animal';
     const cData = isAnimal ? tData.animalCell : tData.plantCell;
+    const done = this.cellProgress >= 1;
+    const accent = { hypotonic: '#0369a1', isotonic: '#4f46e5', hypertonic: '#b45309' }[this.activeTonicity];
 
-    ctx.fillStyle = '#090d16';
-    ctx.fillRect(0, 0, w, h);
-
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(10, 10, w - 20, h - 20);
-
-    ctx.fillStyle = '#38bdf8';
-    ctx.font = 'bold 34px sans-serif';
-    ctx.fillText(`${tData.titleTh} - ${tData.titleEn}`, 40, 60);
-
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '22px sans-serif';
-    ctx.fillText(`ความเข้มข้นสารละลาย: ${tData.osmolarity}`, 40, 95);
-    ctx.fillText(`ทิศทางการแพร่: ${tData.waterFlow}`, 40, 130);
-
-    ctx.fillStyle = isAnimal ? '#ef4444' : '#10b981';
-    ctx.fillRect(40, 155, 300, 45);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 22px sans-serif';
-    ctx.fillText(isAnimal ? 'ชนิดตัวอย่าง: เซลล์สัตว์ (RBC)' : 'ชนิดตัวอย่าง: เซลล์พืช (Plant Cell)', 55, 185);
-
-    ctx.fillStyle = '#fbbf24';
-    ctx.font = 'bold 32px sans-serif';
-    ctx.fillText(`ผลลัพธ์: ${cData.status}`, 40, 250);
-
-    ctx.fillStyle = '#f1f5f9';
-    ctx.font = '24px sans-serif';
-    this.wrapText(ctx, cData.desc, 40, 295, w - 80, 36);
-
-    ctx.fillStyle = '#38bdf8';
-    ctx.font = 'italic 20px sans-serif';
-    ctx.fillText('💡 ทฤษฎี: ชลศักย์ (Water Potential Ψ) กำหนดทิศทางของน้ำจาก Ψ สูง -> Ψ ต่ำ', 40, 460);
-
+    panelBase(ctx, w, h, accent, tData.titleTh);
+    text(ctx, `${isAnimal ? 'เม็ดเลือดแดง' : 'เซลล์พืช'} · ${tData.osmolarity}`, 32, 138, 30, '#5b687c');
+    text(ctx, tData.waterFlow, 32, 186, 34, '#132033', true);
+    card(ctx, 32, 212, 960, 270);
+    text(ctx, done ? cData.status : 'กำลังเกิดออสโมซิส…', 60, 280, 48, accent, true, 900);
+    if (done) {
+      ctx.fillStyle = '#132033';
+      ctx.font = '30px sans-serif';
+      this.wrapText(ctx, cData.desc, 60, 336, 900, 46);
+    }
     this.infoTex.needsUpdate = true;
   }
 
-  wrapText(ctx, text, x, y, maxWidth, lineHeight) {
-    const words = text.split(' ');
+  wrapText(ctx, value, x, y, maxWidth, lineHeight) {
+    const words = typeof Intl.Segmenter === 'function'
+      ? [...new Intl.Segmenter('th', { granularity: 'word' }).segment(value)].map(s => s.segment)
+      : value.split(/(?<= )/);
     let line = '';
-    for (let n = 0; n < words.length; n++) {
-      const testLine = line + words[n] + ' ';
-      const metrics = ctx.measureText(testLine);
-      if (metrics.width > maxWidth && n > 0) {
+    for (const word of words) {
+      if (line && ctx.measureText(line + word).width > maxWidth) {
         ctx.fillText(line, x, y);
-        line = words[n] + ' ';
+        line = '';
         y += lineHeight;
-      } else {
-        line = testLine;
       }
+      line += word;
     }
     ctx.fillText(line, x, y);
   }
@@ -426,7 +417,13 @@ export class OsmosisStation {
 
     // Smooth progressive kinetics
     if (this.cellProgress < 1.0) {
-      this.cellProgress = Math.min(1.0, this.cellProgress + 0.03 * step);
+      this.cellProgress = Math.min(1.0, this.cellProgress + 0.008 * step);
+      if (this.cellProgress >= 1) {
+        this.updateObservationBoard();
+        const at = this.cellStageGroup.localToWorld(new THREE.Vector3(0, 0.14, 0.1));
+        const cell = this.cellType === 'animal' ? tData.animalCell : tData.plantCell;
+        fx.label(at, cell.status, '#132033');
+      }
     }
 
     if (this.cellType === 'animal') {
@@ -434,18 +431,26 @@ export class OsmosisStation {
       const isBurst = tData.animalCell.burst;
 
       if (isBurst && this.cellProgress > 0.6) {
+        if (this.animalCellMesh.visible) {
+          const at = this.cellStageGroup.getWorldPosition(new THREE.Vector3());
+          fx.burst(at, 0xef4444, 45, 0.55, 0.6);
+          sound.playCellPulse();
+        }
         this.animalCellMesh.visible = false;
+        const spread = 0.08 + (this.cellProgress - 0.6) * 0.45;
         this.fragments.forEach((frag, idx) => {
           frag.visible = true;
           const ang = (idx / 8) * Math.PI * 2;
-          const dist = 0.20;
-          frag.position.set(Math.cos(ang) * dist, 0, Math.sin(ang) * dist);
+          frag.position.set(Math.cos(ang) * spread, Math.sin(idx * 2.4) * 0.05, Math.sin(ang) * spread);
+          frag.rotation.set(time + idx, time * 0.7, idx);
         });
       } else {
         this.animalCellMesh.visible = true;
         this.fragments.forEach(f => (f.visible = false));
+        const shrivel = this.activeTonicity === 'hypertonic' ? this.cellProgress : 0;
+        this.animalCellMesh.morphTargetInfluences[0] = shrivel;
         const curScale = 1.0 + (targetScale - 1.0) * this.cellProgress;
-        this.animalCellMesh.scale.set(curScale, curScale, curScale);
+        this.animalCellMesh.scale.set(curScale, curScale * (1 + Math.max(0, curScale - 1) * 2.2), curScale);
       }
     } else {
       const targetScale = tData.plantCell.scale;
@@ -453,6 +458,20 @@ export class OsmosisStation {
       this.plantProtoMesh.scale.set(curScale, curScale, curScale);
       this.vacuoleMesh.scale.set(curScale * 1.2, curScale * 1.2, curScale * 1.2);
     }
+
+    // Molecules drift inward (cell gains water), outward, or just jiggle
+    const inward = this.activeTonicity === 'hypotonic' ? -1 : this.activeTonicity === 'hypertonic' ? 1 : 0;
+    const dummy = this._dummy || (this._dummy = new THREE.Object3D());
+    this.moleculeSeeds.forEach((m, i) => {
+      if (inward) m.phase = (m.phase + inward * delta * 0.35 + 1) % 1;
+      const radius = 0.2 + (inward ? m.phase : m.phase + Math.sin(time * 3 + i) * 0.06) * 0.17;
+      dummy.position.copy(m.dir).multiplyScalar(radius);
+      dummy.position.y *= 0.65;
+      dummy.scale.setScalar(inward ? Math.min(1, Math.min(m.phase, 1 - m.phase) * 6) : 0.8);
+      dummy.updateMatrix();
+      this.molecules.setMatrixAt(i, dummy.matrix);
+    });
+    this.molecules.instanceMatrix.needsUpdate = true;
 
     // Gentle Aquaporin particle flow
     const flowDirection = this.activeTonicity === 'hypotonic' ? -1 : this.activeTonicity === 'hypertonic' ? 1 : 0;

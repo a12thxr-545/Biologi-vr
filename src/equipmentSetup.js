@@ -1,5 +1,10 @@
 import * as THREE from 'three';
+import { compact } from './models/compact.js';
 import { sound } from './audio.js';
+import { addContactShadow } from './visualRealism.js';
+import { mat, chrome, steel, darkSteel, enamel, put, rbox, cylinder, sphere, lathe, tube } from './models/kit.js';
+import { labBench } from './models/furniture.js';
+import { testTube } from './models/vessels.js';
 
 export const EQUIPMENT_ITEMS = {
   microscope: {
@@ -11,46 +16,46 @@ export const EQUIPMENT_ITEMS = {
     supplyOffset: new THREE.Vector3(-0.72, 0.04, 0),
     color: 0x38bdf8
   },
-  osmosis: {
-    id: 'osmosis',
-    nameTh: 'ชุดบีกเกอร์ออสโมซิส (Osmosis)',
-    pickupLabel: 'หยิบชุดบีกเกอร์ออสโมซิสไปวางที่โต๊ะ 2 (หน้าขวา)',
+  flower: {
+    id: 'flower',
+    nameTh: 'ชุดผ่าดอกไม้ (Flower)',
+    pickupLabel: 'หยิบชุดผ่าดอกไม้ไปวางที่โต๊ะ 2 (หน้าขวา)',
     targetDeskName: 'โต๊ะ 2 (หน้าขวา)',
     dropPos: new THREE.Vector3(2.2, 0.815, -2.4),
     supplyOffset: new THREE.Vector3(-0.24, 0.04, 0),
-    color: 0x818cf8
+    color: 0xe0366f
   },
-  photosynthesis: {
-    id: 'photosynthesis',
-    nameTh: 'หลอดทดลอง & สาหร่าย (Photosynthesis)',
-    pickupLabel: 'หยิบชุดหลอดทดลองสังเคราะห์แสงไปวางที่โต๊ะ 3 (กลางซ้าย)',
+  heart: {
+    id: 'heart',
+    nameTh: 'ชุดผ่าหัวใจหมู (Heart)',
+    pickupLabel: 'หยิบชุดผ่าหัวใจหมูไปวางที่โต๊ะ 3 (กลางซ้าย)',
     targetDeskName: 'โต๊ะ 3 (กลางซ้าย)',
     dropPos: new THREE.Vector3(-2.2, 0.815, 1.8),
     supplyOffset: new THREE.Vector3(0.24, 0.04, 0),
-    color: 0x22c55e
+    color: 0xc0252f
   },
-  blood: {
-    id: 'blood',
-    nameTh: 'ชุดหลอดตรวจหมู่เลือด (Blood Typing)',
-    pickupLabel: 'หยิบชุดหลอดเลือดและถาดตรวจไปวางที่โต๊ะ 4 (กลางขวา)',
+  dna: {
+    id: 'dna',
+    nameTh: 'ชุดสกัด DNA (Banana)',
+    pickupLabel: 'หยิบชุดสกัด DNA ไปวางที่โต๊ะ 4 (กลางขวา)',
     targetDeskName: 'โต๊ะ 4 (กลางขวา)',
     dropPos: new THREE.Vector3(2.2, 0.815, 1.8),
     supplyOffset: new THREE.Vector3(0.72, 0.04, 0),
-    color: 0xef4444
+    color: 0x6366f1
   }
 };
 
 export class EquipmentSetupManager {
   constructor(scene, stations) {
     this.scene = scene;
-    this.stations = stations; // { microscope, osmosis, photosynthesis, blood }
+    this.stations = stations; // { microscope, flower, heart, dna }
 
     this.heldItemId = null;
     this.placed = {
       microscope: false,
-      osmosis: false,
-      photosynthesis: false,
-      blood: false
+      flower: false,
+      heart: false,
+      dna: false
     };
 
     this.interactiveObjects = [];
@@ -79,21 +84,10 @@ export class EquipmentSetupManager {
     const bench = new THREE.Group();
     bench.position.copy(this.benchPos);
 
-    // Tabletop (2.1m x 0.9m)
-    const top = new THREE.Mesh(
-      new THREE.BoxGeometry(2.1, 0.06, 0.9),
-      new THREE.MeshStandardMaterial({ color: 0x9a6b3f, roughness: 0.4 })
-    );
-    bench.add(top);
+    addContactShadow(bench, 2.35, 1.15, -this.benchPos.y + 0.012, 0.32);
 
-    // Legs
-    const legGeo = new THREE.BoxGeometry(0.055, 0.78, 0.055);
-    const legMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.75 });
-    [[-0.98, -0.4], [0.98, -0.4], [-0.98, 0.4], [0.98, 0.4]].forEach(([lx, lz]) => {
-      const leg = new THREE.Mesh(legGeo, legMat);
-      leg.position.set(lx, -0.39, lz);
-      bench.add(leg);
-    });
+    bench.add(labBench(2.1, 0.9, this.benchPos.y, mat(0x252a30, 0.3, 0.15)));
+    [-0.8, 0.8].forEach(x => put(bench, cylinder(0.014, 0.014, 0.52, 14), chrome(), x, 0.28, -0.37));
 
     // Overhead Sign "โต๊ะเตรียมอุปกรณ์ทดลอง"
     const signCanvas = document.createElement('canvas');
@@ -124,6 +118,9 @@ export class EquipmentSetupManager {
     Object.values(EQUIPMENT_ITEMS).forEach(item => {
       const slot = new THREE.Group();
       slot.position.copy(item.supplyOffset);
+
+      // Small contact shadow so preview gear sits on the bench instead of floating
+      addContactShadow(slot, 0.3, 0.3, 0.004, 0.26);
 
       // Glowing pickup pad
       const pad = new THREE.Mesh(
@@ -178,74 +175,39 @@ export class EquipmentSetupManager {
     const g = new THREE.Group();
 
     if (id === 'microscope') {
-      const base = new THREE.Mesh(
-        new THREE.BoxGeometry(0.18, 0.03, 0.22),
-        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4 })
-      );
-      base.position.y = 0.015;
-      g.add(base);
-
-      const arm = new THREE.Mesh(
-        new THREE.BoxGeometry(0.05, 0.24, 0.06),
-        new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6 })
-      );
-      arm.position.set(0, 0.14, -0.06);
-      g.add(arm);
-
-      const tube = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.025, 0.025, 0.14, 14),
-        new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8 })
-      );
-      tube.rotation.x = -Math.PI / 6;
-      tube.position.set(0, 0.27, 0.01);
-      g.add(tube);
-    } else if (id === 'osmosis') {
-      [-0.08, 0.08].forEach((bx, idx) => {
-        const beaker = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.065, 0.06, 0.16, 16),
-          new THREE.MeshPhysicalMaterial({ color: idx === 0 ? 0x38bdf8 : 0xf59e0b, transparent: true, opacity: 0.65 })
-        );
-        beaker.position.set(bx, 0.08, 0);
-        g.add(beaker);
-      });
-    } else if (id === 'photosynthesis') {
-      const beaker = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.07, 0.065, 0.16, 16),
-        new THREE.MeshPhysicalMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.5 })
-      );
-      beaker.position.y = 0.08;
-      g.add(beaker);
-
-      const plant = new THREE.Mesh(
-        new THREE.ConeGeometry(0.04, 0.11, 8),
-        new THREE.MeshStandardMaterial({ color: 0x22c55e })
-      );
-      plant.position.y = 0.065;
-      g.add(plant);
-
-      const tube = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.016, 0.016, 0.15, 12),
-        new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.7 })
-      );
-      tube.position.y = 0.19;
-      g.add(tube);
-    } else if (id === 'blood') {
-      const rack = new THREE.Mesh(
-        new THREE.BoxGeometry(0.24, 0.03, 0.09),
-        new THREE.MeshStandardMaterial({ color: 0x78350f })
-      );
-      rack.position.y = 0.015;
-      g.add(rack);
-
-      [-0.075, -0.025, 0.025, 0.075].forEach(vx => {
-        const vial = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.014, 0.014, 0.1, 10),
-          new THREE.MeshStandardMaterial({ color: 0xdc2626 })
-        );
-        vial.position.set(vx, 0.07, 0);
-        g.add(vial);
-      });
+      const black = mat(0x1b2027, 0.32, 0.4);
+      put(g, rbox(0.17, 0.032, 0.22, 0.014, 3), enamel(), 0, 0.018, 0);
+      put(g, tube([[0, 0.025, -0.07], [0, 0.14, -0.095], [0, 0.24, -0.07], [0, 0.27, -0.01]], 0.022, 24, 12), enamel());
+      put(g, rbox(0.12, 0.012, 0.1, 0.004), black, 0, 0.12, 0.015);
+      put(g, cylinder(0.022, 0.028, 0.03, 20), chrome(), 0, 0.2, 0.01);
+      put(g, cylinder(0.009, 0.011, 0.055, 14), steel(), 0, 0.165, 0.02);
+      put(g, rbox(0.056, 0.04, 0.052, 0.012), enamel(), 0, 0.28, 0.005);
+      [-0.018, 0.018].forEach(x => put(g, cylinder(0.012, 0.01, 0.06, 16), black, x, 0.315, 0.025).rotation.x = 0.52);
+      [-0.04, 0.04].forEach(x => put(g, cylinder(0.025, 0.025, 0.016, 24), black, x, 0.1, -0.08).rotation.z = Math.PI / 2);
+    } else if (id === 'flower') {
+      put(g, tube([[0, 0.01, 0.08], [0.01, 0.09, 0.02], [0, 0.17, 0]], 0.007, 20, 8), mat(0x3f7a2a, 0.6));
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const petal = put(g, sphere(1, 14, 10), mat(0xe0366f, 0.5), Math.cos(a) * 0.05, 0.19, Math.sin(a) * 0.05);
+        petal.scale.set(0.05, 0.012, 0.032);
+        petal.rotation.set(0, -a, 0.35);
+      }
+      put(g, cylinder(0.007, 0.009, 0.08, 10), mat(0xf6b8c8, 0.5), 0, 0.22, 0);
+      put(g, sphere(0.015, 10, 8), mat(0xf5c518, 0.45), 0, 0.255, 0);
+    } else if (id === 'heart') {
+      put(g, rbox(0.24, 0.02, 0.24, 0.008), steel(), 0, 0.012, 0);
+      put(g, sphere(1, 24, 16), mat(0x8e2b2f, 0.4), 0, 0.07, 0.01).scale.set(0.085, 0.06, 0.1);
+      put(g, tube([[0.02, 0.1, -0.05], [0.03, 0.15, -0.08], [-0.02, 0.16, -0.1]], 0.02, 16, 10), mat(0xc0252f, 0.45));
+      put(g, tube([[-0.04, 0.09, -0.05], [-0.06, 0.14, -0.09]], 0.016, 10, 10), mat(0x3b5ba9, 0.45));
+    } else if (id === 'dna') {
+      put(g, lathe([[0.001, 0], [0.05, 0], [0.07, 0.055], [0.06, 0.055], [0.042, 0.012], [0.001, 0.012]], 28), mat(0xd9d4c9, 0.55), -0.06, 0, 0.02);
+      const vial = testTube(0xe3c766, 0x475569, 0.17, 0.022);
+      vial.position.set(0.06, 0.01, 0);
+      g.add(vial);
+      put(g, tube([[-0.1, 0.02, 0.1], [-0.02, 0.03, 0.125], [0.07, 0.05, 0.1]], 0.018, 20, 10), mat(0xf5cf3a, 0.5));
     }
+
+    compact(g);
 
     // Invisible slightly larger hitbox so VR raycasting & desktop clicking are effortless
     const hitBox = new THREE.Mesh(

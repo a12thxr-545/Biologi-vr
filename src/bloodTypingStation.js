@@ -1,5 +1,10 @@
 import * as THREE from 'three';
+import { compact } from './models/compact.js';
 import { sound } from './audio.js';
+import { fx } from './effects.js';
+import { panelBase, text, card } from './panelKit.js';
+import { mat, chrome, darkSteel, put, rbox, cylinder, sphere, lathe } from './models/kit.js';
+import { testTube, tubeRack, dropperBottle } from './models/vessels.js';
 
 export class BloodTypingStation {
   constructor(scene, basePosition = new THREE.Vector3(2.2, 0.81, 1.8)) {
@@ -27,6 +32,12 @@ export class BloodTypingStation {
 
     this.interactiveObjects = [];
     this.isPlaced = true;
+    this.guessMode = false; // desktop asks for a diagnosis before revealing it
+    this.guess = null;
+    this.score = { right: 0, total: 0 };
+    this.bottles = {};
+    this.vials = [];
+    this.generation = 0; // cancels drops still in the air after a reset
 
     this.initStation();
   }
@@ -38,11 +49,11 @@ export class BloodTypingStation {
 
   initStation() {
     // 1. Waterproof Lab Tray Stand
-    const trayGeo = new THREE.BoxGeometry(2.1, 0.03, 0.92);
-    const trayMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4 });
-    const tray = new THREE.Mesh(trayGeo, trayMat);
-    tray.position.y = 0.015;
-    this.group.add(tray);
+    put(this.group, rbox(2.1, 0.022, 0.92, 0.01), mat(0x2c3a4d, 0.45, 0.25), 0, 0.011, 0);
+    [-1, 1].forEach(side => {
+      put(this.group, rbox(2.1, 0.016, 0.018, 0.007), chrome(), 0, 0.028, side * 0.451);
+      put(this.group, rbox(0.018, 0.016, 0.92, 0.007), chrome(), side * 1.041, 0.028, 0);
+    });
 
     // 2. White Porcelain 3-Well Reaction Plate
     this.createWellPlate();
@@ -55,6 +66,8 @@ export class BloodTypingStation {
 
     // 5. Clinical Analysis Monitor Screen
     this.createMonitor();
+
+    compact(this.group);
   }
 
   createWellPlate() {
@@ -62,7 +75,7 @@ export class BloodTypingStation {
     this.plateGroup.position.set(0, 0.035, -0.05);
 
     // Porcelain Plate Base
-    const plateGeo = new THREE.BoxGeometry(0.85, 0.025, 0.38);
+    const plateGeo = rbox(0.85, 0.025, 0.38, 0.012, 3);
     const plateMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.2, metalness: 0.1 });
     const plate = new THREE.Mesh(plateGeo, plateMat);
     this.plateGroup.add(plate);
@@ -77,14 +90,9 @@ export class BloodTypingStation {
     this.wellMeshes = {};
 
     this.wells.forEach(w => {
-      // Cavity rim
-      const rim = new THREE.Mesh(
-        new THREE.RingGeometry(0.09, 0.105, 32),
-        new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.3 })
-      );
+      // Raised porcelain rim around each well
+      const rim = put(this.plateGroup, new THREE.TorusGeometry(0.096, 0.008, 12, 40), mat(0xf4f7fa, 0.18, 0.1), w.x, 0.014, 0);
       rim.rotation.x = -Math.PI / 2;
-      rim.position.set(w.x, 0.014, 0);
-      this.plateGroup.add(rim);
 
       // Well Liquid Mesh
       const liqMat = new THREE.MeshStandardMaterial({
@@ -98,21 +106,21 @@ export class BloodTypingStation {
       liquid.position.set(w.x, 0.0155, 0);
       this.plateGroup.add(liquid);
 
-      // Granular agglutination particles (speckles that appear on positive reaction)
-      const speckleGroup = new THREE.Group();
-      speckleGroup.position.set(w.x, 0.017, 0);
-      for (let s = 0; s < 30; s++) {
-        const speck = new THREE.Mesh(
-          new THREE.SphereGeometry(0.005, 6, 6),
-          new THREE.MeshStandardMaterial({ color: 0x7f1d1d })
-        );
-        const ang = Math.random() * Math.PI * 2;
-        const rad = Math.random() * 0.065;
-        speck.position.set(Math.cos(ang) * rad, 0, Math.sin(ang) * rad);
-        speck.visible = false;
-        speckleGroup.add(speck);
-      }
-      this.plateGroup.add(speckleGroup);
+      // Red-cell clumps: scattered when fresh, gathering when they agglutinate
+      const clumps = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.0065, 1), mat(0x6e0f12, 0.35), 46);
+      const seeds = Array.from({ length: clumps.count }, (_, i) => {
+        const hub = (i % 6) * 1.047 + 0.4;
+        const at = (r, a) => [Math.cos(a) * r, Math.sin(a) * r];
+        return {
+          from: at(Math.sqrt(Math.random()) * 0.072, Math.random() * Math.PI * 2),
+          to: at(0.045, hub).map(v => v + (Math.random() - 0.5) * 0.022),
+          size: 0.5 + Math.random() * 1.1
+        };
+      });
+      clumps.position.set(w.x, 0.017, 0);
+      clumps.visible = false;
+      clumps.raycast = () => {};
+      this.plateGroup.add(clumps);
 
       // Label below well
       const canvas = document.createElement('canvas');
@@ -132,7 +140,7 @@ export class BloodTypingStation {
       label.position.set(w.x, 0.014, 0.13);
       this.plateGroup.add(label);
 
-      this.wellMeshes[w.id] = { liquid, liqMat, speckleGroup };
+      this.wellMeshes[w.id] = { liquid, liqMat, clumps, seeds, x: w.x, progress: 0, reacting: false };
     });
 
     // Reset Well Plate Button on plate
@@ -155,49 +163,16 @@ export class BloodTypingStation {
     const rackGroup = new THREE.Group();
     rackGroup.position.set(-0.65, 0.03, -0.05);
 
-    // Wooden Vial Rack
-    const stand = new THREE.Mesh(
-      new THREE.BoxGeometry(0.42, 0.06, 0.14),
-      new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.5 })
-    );
-    stand.position.y = 0.03;
-    rackGroup.add(stand);
-
-    // 4 Sample Vials
+    rackGroup.add(tubeRack(0.42, 0x8a5a2b));
     [-0.14, -0.045, 0.045, 0.14].forEach((vx, idx) => {
-      const vialGroup = new THREE.Group();
-      vialGroup.position.set(vx, 0.06, 0);
-
-      // Glass tube
-      const tube = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.018, 0.018, 0.11, 16),
-        new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, roughness: 0.1 })
-      );
-      tube.position.y = 0.055;
-      vialGroup.add(tube);
-
-      // Blood liquid inside
-      const blood = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.016, 0.016, 0.08, 16),
-        new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.2 })
-      );
-      blood.position.y = 0.042;
-      vialGroup.add(blood);
-
-      // Cap
-      const cap = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.019, 0.019, 0.02, 16),
-        new THREE.MeshStandardMaterial({ color: 0xef4444 })
-      );
-      cap.position.y = 0.115;
-      vialGroup.add(cap);
-
-      tube.userData = { isBloodSample: true, sampleIndex: idx, name: `${this.samples[idx].name} (คลิกเพื่อหยดเลือดลงถาด)` };
-      blood.userData = tube.userData;
-      this.interactiveObjects.push(tube);
-      this.interactiveObjects.push(blood);
-
-      rackGroup.add(vialGroup);
+      const vial = testTube(0xa01b1b, [0x7c3aed, 0xef4444, 0x2563eb, 0x16a34a][idx], 0.12, 0.019);
+      vial.position.set(vx, 0.02, -0.03);
+      vial.userData = { isBloodSample: true, sampleIndex: idx, name: `${this.samples[idx].name} (คลิกเพื่อหยดเลือดลงถาด)` };
+      this.interactiveObjects.push(vial);
+      this.vials.push({ mesh: vial, home: vial.position.clone() });
+      rackGroup.add(vial);
+      const tag = put(rackGroup, rbox(0.04, 0.022, 0.004, 0.0015), mat(0xfbfaf5, 0.8), vx, 0.012, 0.066);
+      for (let i = 0; i <= idx; i++) put(tag, sphere(0.0028, 8, 6), mat(0x0f172a, 0.6), (i - idx / 2) * 0.008, 0, 0.003);
     });
 
     this.group.add(rackGroup);
@@ -207,55 +182,19 @@ export class BloodTypingStation {
     const seraGroup = new THREE.Group();
     seraGroup.position.set(0.65, 0.03, -0.05);
 
-    // Plastic Stand
-    const stand = new THREE.Mesh(
-      new THREE.BoxGeometry(0.42, 0.02, 0.14),
-      new THREE.MeshStandardMaterial({ color: 0x334155 })
-    );
-    stand.position.y = 0.01;
-    seraGroup.add(stand);
-
-    // 3 Standard Anti-Sera Bottles
+    put(seraGroup, rbox(0.42, 0.022, 0.13, 0.008), mat(0x334155, 0.4, 0.3), 0, 0.011, 0);
     const sera = [
-      { id: 'antiA', name: 'ขวด Anti-A (เซรั่มสีน้ำเงิน)', color: 0x2563eb, x: -0.13 },
-      { id: 'antiB', name: 'ขวด Anti-B (เซรั่มสีเหลือง)', color: 0xeab308, x: 0.0 },
-      { id: 'antiRh', name: 'ขวด Anti-Rh / Anti-D (เซรั่มใส)', color: 0xe2e8f0, x: 0.13 }
+      { id: 'antiA', name: 'ขวด Anti-A (เซรั่มสีน้ำเงิน)', color: 0x2563eb, label: 'Anti-A', x: -0.13 },
+      { id: 'antiB', name: 'ขวด Anti-B (เซรั่มสีเหลือง)', color: 0xeab308, label: 'Anti-B', x: 0.0 },
+      { id: 'antiRh', name: 'ขวด Anti-Rh / Anti-D (เซรั่มใส)', color: 0xcbd8e6, label: 'Anti-D', x: 0.13 }
     ];
-
-    sera.forEach(s => {
-      const bGroup = new THREE.Group();
-      bGroup.position.set(s.x, 0.02, 0);
-
-      // Bottle body
-      const bot = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.032, 0.034, 0.09, 16),
-        new THREE.MeshStandardMaterial({ color: s.color, roughness: 0.2, transparent: true, opacity: 0.85 })
-      );
-      bot.position.y = 0.045;
-      bGroup.add(bot);
-
-      // Dropper Cap
-      const cap = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.016, 0.018, 0.03, 16),
-        new THREE.MeshStandardMaterial({ color: 0x1e293b })
-      );
-      cap.position.y = 0.1;
-      bGroup.add(cap);
-
-      // Rubber bulb
-      const bulb = new THREE.Mesh(
-        new THREE.SphereGeometry(0.014, 12, 12),
-        new THREE.MeshStandardMaterial({ color: s.color })
-      );
-      bulb.position.y = 0.125;
-      bGroup.add(bulb);
-
-      bot.userData = { isAntiSerum: true, serumType: s.id, name: `${s.name} (คลิกเพื่อหยดลงหลุม)` };
-      bulb.userData = bot.userData;
-      this.interactiveObjects.push(bot);
-      this.interactiveObjects.push(bulb);
-
-      seraGroup.add(bGroup);
+    sera.forEach(serum => {
+      const bottle = dropperBottle(serum.color, serum.label);
+      bottle.position.set(serum.x, 0.022, 0);
+      bottle.userData = { isAntiSerum: true, serumType: serum.id, name: `${serum.name} (คลิกเพื่อหยดลงหลุม)` };
+      this.interactiveObjects.push(bottle);
+      this.bottles[serum.id] = { mesh: bottle, color: serum.color, home: bottle.position.clone() };
+      seraGroup.add(bottle);
     });
 
     this.group.add(seraGroup);
@@ -267,175 +206,239 @@ export class BloodTypingStation {
     this.infoCanvas.height = 512;
     this.infoCtx = this.infoCanvas.getContext('2d');
     this.infoTex = new THREE.CanvasTexture(this.infoCanvas);
+    this.infoTex.colorSpace = THREE.SRGBColorSpace;
+    this.infoTex.anisotropy = 8;
 
-    const screenMat = new THREE.MeshBasicMaterial({ map: this.infoTex });
+    const screenMat = new THREE.MeshBasicMaterial({ map: this.infoTex, toneMapped: false, color: 0xe8ebef });
     const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.5), screenMat);
     screen.position.set(0, 0.48, -0.318);
     this.group.add(screen);
 
     // Frame (positioned cleanly behind screen to eliminate z-fighting)
     const frame = new THREE.Mesh(
-      new THREE.BoxGeometry(1.04, 0.54, 0.04),
+      rbox(1.04, 0.54, 0.04, 0.015),
       new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3 })
     );
     frame.position.set(0, 0.48, -0.348);
     this.group.add(frame);
+    [-0.36, 0.36].forEach(x => put(this.group, cylinder(0.014, 0.014, 0.22, 14), chrome(), x, 0.13, -0.35));
 
     this.updateMonitor();
+  }
+
+  /** Vials and bottles can be carried to the plate by hand. */
+  get grabbables() {
+    if (this.hands) return this.hands;
+    const carry = (mesh, height, p) => {
+      const local = mesh.parent.worldToLocal(this.group.localToWorld(new THREE.Vector3(p.x, height, p.z)));
+      mesh.position.copy(local);
+    };
+    const where = mesh => this.group.worldToLocal(mesh.getWorldPosition(new THREE.Vector3()));
+    const say = (text, mesh) => fx.label(mesh.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.22, 0)), text, '#b45309', 0.5);
+    const overPlate = at => Math.abs(at.x) < 0.45 && Math.abs(at.z + 0.05) < 0.24;
+
+    this.hands = this.vials.map((v, i) => ({
+      object: v.mesh,
+      height: 0.22,
+      move: p => carry(v.mesh, 0.2, p),
+      end: () => {
+        const drop = overPlate(where(v.mesh));
+        v.mesh.position.copy(v.home);
+        if (drop) this.addBloodSample(i);
+      },
+      tap: () => say('ลากหลอดเลือดไปที่ถาด', v.mesh)
+    }));
+    Object.entries(this.bottles).forEach(([type, b]) => {
+      const x = this.wells[['antiA', 'antiB', 'antiRh'].indexOf(type)].x;
+      this.hands.push({
+        object: b.mesh,
+        height: 0.22,
+        enabled: () => !this.plateState[type + 'Added'],
+        move: p => carry(b.mesh, 0.16, p),
+        end: () => {
+          const at = where(b.mesh);
+          const right = overPlate(at) && Math.abs(at.x - x) < 0.13;
+          if (right && this.plateState.bloodAdded) return this.addSerum(type);
+          if (overPlate(at)) say(this.plateState.bloodAdded ? 'หยดผิดหลุม' : 'หยดเลือดลงถาดก่อน', b.mesh);
+          b.mesh.position.copy(b.home);
+        },
+        tap: () => say('ลากขวดไปเหนือหลุมของมัน', b.mesh)
+      });
+    });
+    return this.hands;
+  }
+
+  wellWorld(id, height = 0.02) {
+    return this.plateGroup.localToWorld(new THREE.Vector3(this.wellMeshes[id].x, height, 0));
+  }
+
+  clearWells(color, opacity) {
+    this.generation++;
+    this.guess = null;
+    Object.values(this.wellMeshes).forEach(w => {
+      w.liqMat.color.setHex(color);
+      w.liqMat.opacity = opacity;
+      w.clumps.visible = false;
+      w.reacting = false;
+      w.progress = 0;
+    });
   }
 
   addBloodSample(sampleIdx) {
     this.currentSampleIndex = sampleIdx;
-    this.plateState.bloodAdded = true;
-    sound.playLiquidDrop();
-
-    // Fill all 3 wells with red blood droplet
-    Object.keys(this.wellMeshes).forEach(wId => {
-      const w = this.wellMeshes[wId];
-      w.liqMat.color.setHex(0xb91c1c);
-      w.liqMat.opacity = 0.85;
-      w.speckleGroup.children.forEach(s => (s.visible = false));
-    });
-
-    this.plateState.antiAAdded = false;
-    this.plateState.antiBAdded = false;
-    this.plateState.antiRhAdded = false;
-
+    this.plateState = { bloodAdded: true, antiAAdded: false, antiBAdded: false, antiRhAdded: false };
+    this.clearWells(0xffffff, 0.15);
+    const generation = this.generation;
+    this.wells.forEach((well, i) => fx.delay(i * 0.14, () => {
+      if (generation !== this.generation) return;
+      fx.drop(this.wellWorld(well.id, 0.24), this.wellWorld(well.id), 0x9f1216, () => {
+        if (generation !== this.generation) return;
+        const w = this.wellMeshes[well.id];
+        w.liqMat.color.setHex(0xa8141a);
+        w.liqMat.opacity = 0.9;
+        sound.playLiquidDrop();
+      });
+    }));
     this.updateMonitor();
+  }
+
+  /** A new patient with a random blood type, for practice without memorising. */
+  addMystery() {
+    const [agA, agB, agRh] = [0, 0, 0].map(() => Math.random() < 0.5);
+    const abo = agA && agB ? 'AB' : agA ? 'A' : agB ? 'B' : 'O';
+    const type = abo + (agRh ? '+' : '-');
+    const donors = { O: ['O'], A: ['A', 'O'], B: ['B', 'O'], AB: ['AB', 'A', 'B', 'O'] };
+    const takers = { O: ['O', 'A', 'B', 'AB'], A: ['A', 'AB'], B: ['B', 'AB'], AB: ['AB'] };
+    const list = (groups, rh) => groups.flatMap(g => rh.map(r => g + r)).join(', ');
+    this.samples[4] = {
+      id: 'mystery', name: 'ผู้ป่วยปริศนา', type, agA, agB, agRh,
+      antigens: [agA && 'A', agB && 'B', agRh && 'Rh'].filter(Boolean).join(', ') || 'ไม่มี',
+      antibodies: [!agA && 'Anti-A', !agB && 'Anti-B'].filter(Boolean).join(', ') || 'ไม่มี',
+      giveTo: list(takers[abo], agRh ? ['+'] : ['+', '-']),
+      getFrom: list(donors[abo], agRh ? ['+', '-'] : ['-'])
+    };
+    this.addBloodSample(4);
   }
 
   addSerum(serumType) {
-    if (!this.plateState.bloodAdded) {
+    const flag = serumType + 'Added';
+    if (!this.plateState.bloodAdded || this.plateState[flag]) {
       sound.playClick();
       return;
     }
+    this.plateState[flag] = true;
 
-    sound.playLiquidDrop();
-    setTimeout(() => sound.playStir(), 200);
+    const wellId = { antiA: 'wellA', antiB: 'wellB', antiRh: 'wellRh' }[serumType];
+    const antigen = { antiA: 'agA', antiB: 'agB', antiRh: 'agRh' }[serumType];
+    const positive = this.samples[this.currentSampleIndex][antigen];
+    const bottle = this.bottles[serumType];
+    const generation = this.generation;
+    const over = bottle.mesh.parent.worldToLocal(this.wellWorld(wellId, 0.16));
+    over.x += 0.07;
 
-    const s = this.samples[this.currentSampleIndex];
-
-    if (serumType === 'antiA') {
-      this.plateState.antiAAdded = true;
-      this.renderReaction('wellA', s.agA);
-    } else if (serumType === 'antiB') {
-      this.plateState.antiBAdded = true;
-      this.renderReaction('wellB', s.agB);
-    } else if (serumType === 'antiRh') {
-      this.plateState.antiRhAdded = true;
-      this.renderReaction('wellRh', s.agRh);
-    }
-
+    // The bottle flies over the well, tips, drips and returns
+    let dripped = false;
+    const from = bottle.mesh.position.clone();
+    fx.animate(null, 1.1, t => {
+      const k = Math.min(1, Math.min(t, 1 - t) / 0.3);
+      const ease = k * k * (3 - 2 * k);
+      bottle.mesh.position.lerpVectors(t < 0.5 ? from : bottle.home, over, t < 0.3 ? t / 0.3 : ease);
+      bottle.mesh.rotation.z = ease * 2.2;
+      if (!dripped && t > 0.4) {
+        dripped = true;
+        fx.drop(this.wellWorld(wellId, 0.15), this.wellWorld(wellId), bottle.color, () => {
+          if (generation !== this.generation) return;
+          this.wellMeshes[wellId].reacting = positive;
+          this.wellMeshes[wellId].clumps.visible = true;
+          sound.playStir();
+          fx.delay(1.6, () => {
+            if (generation !== this.generation) return;
+            fx.label(this.wellWorld(wellId, 0.14), positive ? 'ตกตะกอน (+)' : 'ไม่ตกตะกอน (−)', positive ? '#b91c1c' : '#475569');
+            this.updateMonitor();
+          });
+        });
+      }
+    });
+    sound.playClick();
     this.updateMonitor();
   }
 
-  renderReaction(wellId, isAgglutinated) {
-    const w = this.wellMeshes[wellId];
-    if (isAgglutinated) {
-      // Agglutination: Red clumps with clear serum
-      w.liqMat.color.setHex(0xf87171);
-      w.liqMat.opacity = 0.45;
-      w.speckleGroup.children.forEach(speck => (speck.visible = true));
+  submitGuess(type) {
+    this.guess = type;
+    const right = type === this.samples[this.currentSampleIndex].type;
+    this.score.total++;
+    if (right) {
+      this.score.right++;
+      sound.playAtpSparkle();
+      fx.burst(this.wellWorld('wellB', 0.08), 0x10b981, 40);
     } else {
-      // Smooth homogeneous non-agglutinated blood
-      w.liqMat.color.setHex(0xb91c1c);
-      w.liqMat.opacity = 0.85;
-      w.speckleGroup.children.forEach(speck => (speck.visible = false));
+      sound.playMechanicalKnob();
     }
+    this.updateMonitor();
   }
 
   resetPlate() {
-    this.plateState = {
-      bloodAdded: false,
-      antiAAdded: false,
-      antiBAdded: false,
-      antiRhAdded: false
-    };
+    this.plateState = { bloodAdded: false, antiAAdded: false, antiBAdded: false, antiRhAdded: false };
     sound.playClick();
-
-    Object.keys(this.wellMeshes).forEach(wId => {
-      const w = this.wellMeshes[wId];
-      w.liqMat.color.setHex(0xffffff);
-      w.liqMat.opacity = 0.15;
-      w.speckleGroup.children.forEach(s => (s.visible = false));
-    });
-
+    this.clearWells(0xffffff, 0.15);
     this.updateMonitor();
   }
 
   updateMonitor() {
     const ctx = this.infoCtx;
-    const w = this.infoCanvas.width;
-    const h = this.infoCanvas.height;
+    const { width: w, height: h } = this.infoCanvas;
     const s = this.samples[this.currentSampleIndex];
+    const p = this.plateState;
+    panelBase(ctx, w, h, '#a3242b', 'ตรวจหมู่เลือด ABO และ Rh');
 
-    ctx.fillStyle = '#090d16';
-    ctx.fillRect(0, 0, w, h);
-
-    ctx.strokeStyle = '#ef4444';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(10, 10, w - 20, h - 20);
-
-    // Title
-    ctx.fillStyle = '#38bdf8';
-    ctx.font = 'bold 32px sans-serif';
-    ctx.fillText('🩸 การตรวจวิเคราะห์หมู่เลือด ABO & Rh (Blood Typing Lab)', 35, 55);
-
-    if (!this.plateState.bloodAdded) {
-      ctx.fillStyle = '#f8fafc';
-      ctx.font = '26px sans-serif';
-      ctx.fillText('👉 ขั้นตอนที่ 1: คลิกเลือก "ขวดตัวอย่างเลือด" ทางซ้าย เพื่อหยดเลือดลงถาดทดสอบ', 35, 120);
-
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = '22px sans-serif';
-      ctx.fillText('มีตัวอย่างเลือดผู้ป่วย 4 ท่าน พร้อมให้ทดสอบการทำปฏิกิริยากับ Anti-Sera', 35, 165);
-      ctx.fillText('หลักการ: แอนติเจน (บนเม็ดเลือดแดง) + แอนติบอดีจำเพาะ -> ตกตะกอนเกาะกลุ่ม (Agglutination)', 35, 205);
-      this.infoTex.needsUpdate = true;
-      return;
-    }
-
-    // Patient info
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 26px sans-serif';
-    ctx.fillText(`ผู้ป่วย: ${s.name}`, 35, 105);
-
-    // Status of wells
-    const aText = this.plateState.antiAAdded ? (s.agA ? '🔴 ตกตะกอน (+)' : '⚪ ไม่ตกตะกอน (-)') : 'ยังไม่หยดเซรั่ม';
-    const bText = this.plateState.antiBAdded ? (s.agB ? '🔴 ตกตะกอน (+)' : '⚪ ไม่ตกตะกอน (-)') : 'ยังไม่หยดเซรั่ม';
-    const rhText = this.plateState.antiRhAdded ? (s.agRh ? '🔴 ตกตะกอน (+)' : '⚪ ไม่ตกตะกอน (-)') : 'ยังไม่หยดเซรั่ม';
-
-    ctx.fillStyle = '#cbd5e1';
-    ctx.font = '22px sans-serif';
-    ctx.fillText(`ผลหลุม A (Anti-A): ${aText}`, 35, 150);
-    ctx.fillText(`ผลหลุม B (Anti-B): ${bText}`, 35, 185);
-    ctx.fillText(`ผลหลุม Rh (Anti-D): ${rhText}`, 35, 220);
-
-    const isAllTested = this.plateState.antiAAdded && this.plateState.antiBAdded && this.plateState.antiRhAdded;
-
-    if (isAllTested) {
-      ctx.fillStyle = '#10b981';
-      ctx.fillRect(35, 255, w - 70, 70);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 36px sans-serif';
-      ctx.fillText(`🎉 วินิจฉัย: หมู่เลือด ${s.type}`, 55, 305);
-
-      // Transfusion details
-      ctx.fillStyle = '#f8fafc';
-      ctx.font = '22px sans-serif';
-      ctx.fillText(`• แอนติเจนบนเซลล์: ${s.antigens} | แอนติบอดีในน้ำเลือด: ${s.antibodies}`, 35, 365);
-      ctx.fillText(`• สามารถให้เลือดแก่: ${s.giveTo}`, 35, 405);
-      ctx.fillText(`• สามารถรับเลือดจาก: ${s.getFrom}`, 35, 445);
+    if (!p.bloodAdded) {
+      text(ctx, '1. คลิกหลอดเลือดทางซ้าย', 40, 190, 42, '#132033', true);
+      text(ctx, '2. คลิกขวดเซรั่มทางขวาให้ครบ 3 ขวด', 40, 270, 42, '#132033', true);
+      text(ctx, 'ตกตะกอน แปลว่าเม็ดเลือดมีแอนติเจนชนิดนั้น', 40, 380, 32, '#5b687c');
     } else {
-      ctx.fillStyle = '#f59e0b';
-      ctx.font = 'bold 24px sans-serif';
-      ctx.fillText('👉 ขั้นตอนที่ 2: คลิก "ขวด Anti-A, Anti-B, Anti-Rh" ทางขวา เพื่อหยดเซรั่มลงแต่ละหลุมให้ครบ', 35, 280);
+      text(ctx, s.name, 32, 140, 36, '#132033', true);
+      [['Anti-A', p.antiAAdded, s.agA], ['Anti-B', p.antiBAdded, s.agB], ['Anti-D', p.antiRhAdded, s.agRh]].forEach(([label, added, positive], i) => {
+        const x = 32 + i * 324;
+        card(ctx, x, 165, 308, 140, added && positive ? '#fdecea' : '#ffffff');
+        text(ctx, label, x + 24, 215, 32, '#5b687c');
+        text(ctx, added ? (positive ? 'ตกตะกอน +' : 'ไม่ตกตะกอน −') : 'รอหยด', x + 24, 272, 36, added && positive ? '#b91c1c' : '#132033', true, 270);
+      });
+      const all = p.antiAAdded && p.antiBAdded && p.antiRhAdded;
+      if (!all) {
+        text(ctx, 'หยดเซรั่มให้ครบทุกหลุม', 32, 390, 36, '#b45309', true);
+      } else if (this.guessMode && this.guess === null) {
+        text(ctx, 'หมู่อะไร? ตอบบนแผงด้านขวา', 32, 390, 40, '#b45309', true);
+      } else {
+        card(ctx, 32, 335, 960, 150, '#e3f4f0', '#0f7b6c');
+        text(ctx, `หมู่เลือด ${s.type}`, 56, 405, 56, '#0a5c50', true);
+        text(ctx, `ให้: ${s.giveTo}`, 56, 450, 28, '#132033', false, 900);
+      }
     }
-
     this.infoTex.needsUpdate = true;
   }
 
-  update(time) {
-    // Subtle idle animation
+  update(time, delta = 0.016) {
+    const dummy = this._dummy || (this._dummy = new THREE.Object3D());
+    Object.values(this.wellMeshes).forEach(w => {
+      if (!w.clumps.visible) return;
+      const target = w.reacting ? 1 : 0;
+      w.progress += (target - w.progress) * Math.min(1, delta * 2);
+      const k = w.progress;
+      w.seeds.forEach((seed, i) => {
+        const jitter = w.reacting && k < 0.95 ? Math.sin(time * 14 + i) * 0.002 : 0;
+        dummy.position.set(seed.from[0] + (seed.to[0] - seed.from[0]) * k + jitter, 0, seed.from[1] + (seed.to[1] - seed.from[1]) * k);
+        dummy.scale.setScalar(w.reacting ? 0.45 + seed.size * k : 0.3);
+        dummy.scale.y *= 0.55;
+        dummy.updateMatrix();
+        w.clumps.setMatrixAt(i, dummy.matrix);
+      });
+      w.clumps.instanceMatrix.needsUpdate = true;
+      // Serum clears as the cells clump together
+      if (w.reacting) {
+        w.liqMat.color.setHex(0xa8141a).lerp(this._serum || (this._serum = new THREE.Color(0xf5c9c0)), k);
+        w.liqMat.opacity = 0.9 - k * 0.45;
+      }
+    });
   }
 
   handleClick(obj) {

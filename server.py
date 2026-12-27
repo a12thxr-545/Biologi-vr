@@ -22,8 +22,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return 'text/css; charset=utf-8'
         return super().guess_type(path)
 
-class ReusableTCPServer(socketserver.TCPServer):
+class ReusableTCPServer(socketserver.ThreadingTCPServer):
+    # Browsers request ~20 ES modules in parallel. A single-threaded server
+    # overflows its accept queue and drops one with ERR_CONNECTION_RESET.
     allow_reuse_address = True
+    daemon_threads = True
+    request_queue_size = 128
 
 def run():
     os.chdir(os.path.dirname(os.path.abspath(__file__)))

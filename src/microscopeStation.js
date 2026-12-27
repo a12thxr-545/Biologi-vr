@@ -1,6 +1,10 @@
 import * as THREE from 'three';
+import * as art from './microscopeArt.js';
+import { compact } from './models/compact.js';
 import { BIOLOGY_DATA } from './quizData.js';
 import { sound } from './audio.js';
+import { mat, ownMat, chrome, steel, darkSteel, rubber, brass, enamel, put, rbox, cylinder, sphere, lathe, tube, glassMat, labelPlane } from './models/kit.js';
+import { dropperBottle } from './models/vessels.js';
 
 export class MicroscopeStation {
   constructor(scene, basePosition = new THREE.Vector3(-2.2, 0.81, -2.4)) {
@@ -45,211 +49,145 @@ export class MicroscopeStation {
     this.displayCanvas = document.createElement('canvas');
     this.displayCanvas.width = 1024;
     this.displayCanvas.height = 1024;
-    this.displayCtx = this.displayCanvas.getContext('2d');
+    // CPU raster: the specimen drawings are too path-heavy for some GPUs
+    this.displayCtx = this.displayCanvas.getContext('2d', { willReadFrequently: true });
     this.displayTexture = new THREE.CanvasTexture(this.displayCanvas);
   }
 
   initMicroscopeModel() {
     this.microGroup = new THREE.Group();
-    this.microGroup.position.set(0, 0, 0);
+    const m = this.microGroup;
+    const body = enamel();
+    const black = mat(0x1b2027, 0.32, 0.4);
+    const eyeData = name => ({ isEyepiece: true, name });
+    const clickable = (mesh, data) => {
+      mesh.userData = data;
+      this.interactiveObjects.push(mesh);
+      return mesh;
+    };
+    const lookName = 'กล้องจุลทรรศน์ (คลิกเพื่อส่องกล้อง)';
 
-    // 1. Heavy Metal Base (Black cast iron with rubber feet)
-    const baseGeo = new THREE.BoxGeometry(0.36, 0.05, 0.44);
-    const baseMat = new THREE.MeshStandardMaterial({ color: 0x1e242c, roughness: 0.35, metalness: 0.8 });
-    const base = new THREE.Mesh(baseGeo, baseMat);
-    base.position.y = 0.025;
-    base.userData = { isEyepiece: true, name: 'กล้องจุลทรรศน์ (คลิกเพื่อส่องกล้อง)' };
-    this.interactiveObjects.push(base);
-    this.microGroup.add(base);
+    // Cast base with rounded foot and rubber pads
+    clickable(put(m, rbox(0.3, 0.05, 0.4, 0.024, 4), body, 0, 0.032, -0.01), eyeData(lookName));
+    put(m, rbox(0.31, 0.014, 0.41, 0.007), black, 0, 0.012, -0.01);
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => put(m, cylinder(0.02, 0.022, 0.01, 14), rubber(), sx * 0.12, 0.004, -0.01 + sz * 0.16));
 
-    // Power Toggle Switch on side of base
-    const switchGeo = new THREE.BoxGeometry(0.04, 0.02, 0.03);
-    const switchMat = new THREE.MeshStandardMaterial({ color: 0x22c55e });
-    this.powerSwitch = new THREE.Mesh(switchGeo, switchMat);
-    this.powerSwitch.position.set(0.182, 0.03, 0.12);
-    this.powerSwitch.userData = { isPowerSwitch: true, name: 'สวิตช์ไฟกล้องจุลทรรศน์ (คลิกเพื่อเปิด/ปิด)' };
-    this.interactiveObjects.push(this.powerSwitch);
-    this.microGroup.add(this.powerSwitch);
+    // Power rocker and brightness wheel
+    this.powerSwitch = clickable(put(m, rbox(0.022, 0.022, 0.042, 0.006), ownMat(0x22c55e, 0.4), 0.154, 0.034, 0.1),
+      { isPowerSwitch: true, name: 'สวิตช์ไฟกล้องจุลทรรศน์ (คลิกเพื่อเปิด/ปิด)' });
+    put(m, cylinder(0.026, 0.026, 0.014, 28), black, -0.154, 0.036, 0.08).rotation.z = Math.PI / 2;
 
-    // Illuminator Lamp Housing
-    const lightSource = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.046, 0.054, 0.04, 24),
-      new THREE.MeshStandardMaterial({ color: 0x333b48, metalness: 0.7 })
-    );
-    lightSource.position.set(0, 0.065, 0.04);
-    lightSource.userData = { isEyepiece: true, name: 'กล้องจุลทรรศน์ (คลิกเพื่อส่องกล้อง)' };
-    this.interactiveObjects.push(lightSource);
-    this.microGroup.add(lightSource);
-
-    // Condenser lens glowing
+    // Illuminator and condenser
+    clickable(put(m, lathe([[0.0001, 0], [0.058, 0], [0.056, 0.022], [0.042, 0.032], [0.04, 0.038]], 32), black, 0, 0.056, 0.04), eyeData(lookName));
     this.condenserMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    const condenser = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.015, 24), this.condenserMat);
-    condenser.position.set(0, 0.085, 0.04);
-    condenser.userData = { isEyepiece: true, name: 'กล้องจุลทรรศน์ (คลิกเพื่อส่องกล้อง)' };
-    this.interactiveObjects.push(condenser);
-    this.microGroup.add(condenser);
+    clickable(put(m, cylinder(0.034, 0.034, 0.008, 28), this.condenserMat, 0, 0.097, 0.04), eyeData(lookName));
+    put(m, new THREE.TorusGeometry(0.037, 0.005, 10, 32), chrome(), 0, 0.099, 0.04).rotation.x = Math.PI / 2;
+    put(m, lathe([[0.026, 0], [0.042, 0.02], [0.042, 0.05], [0.03, 0.058]], 28), black, 0, 0.155, 0.04);
+    put(m, cylinder(0.003, 0.003, 0.07, 8), chrome(), 0.06, 0.17, 0.04).rotation.z = Math.PI / 2;
+    put(m, sphere(0.008, 10, 8), black, 0.097, 0.17, 0.04);
 
-    // 2. Curved Arm
-    const armMat = new THREE.MeshStandardMaterial({ color: 0x2b333e, roughness: 0.3, metalness: 0.6 });
-    this.arm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.48, 0.1), armMat);
-    this.arm.position.set(0, 0.29, -0.14);
-    this.arm.userData = { isEyepiece: true, name: 'กล้องจุลทรรศน์ (คลิกเพื่อก้มส่องเลนส์ใกล้ตา)' };
-    this.interactiveObjects.push(this.arm);
-    this.microGroup.add(this.arm);
+    // C-shaped arm
+    const armName = 'กล้องจุลทรรศน์ (คลิกเพื่อก้มส่องเลนส์ใกล้ตา)';
+    this.arm = clickable(put(m, tube([[0, 0.05, -0.15], [0, 0.18, -0.185], [0, 0.34, -0.19], [0, 0.47, -0.14], [0, 0.53, -0.055]], 0.042, 40, 18), body), eyeData(armName));
+    clickable(put(m, rbox(0.1, 0.07, 0.15, 0.028, 4), body, 0, 0.525, -0.015), eyeData(armName));
+    put(m, rbox(0.04, 0.2, 0.012, 0.004), darkSteel(), 0, 0.23, -0.135);
+    put(m, rbox(0.07, 0.05, 0.1, 0.014), black, 0, 0.228, -0.11);
 
-    const overArm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.26), armMat);
-    overArm.position.set(0, 0.52, -0.04);
-    overArm.userData = { isEyepiece: true, name: 'กล้องจุลทรรศน์ (คลิกเพื่อก้มส่องเลนส์ใกล้ตา)' };
-    this.interactiveObjects.push(overArm);
-    this.microGroup.add(overArm);
-
-    // 3. Moveable Mechanical Stage Group
+    // Mechanical stage
     this.stageGroup = new THREE.Group();
     this.baseStageY = 0.24;
     this.stageGroup.position.set(0, this.baseStageY, 0.04);
-
-    const stageMat = new THREE.MeshStandardMaterial({ color: 0x181a1f, roughness: 0.4, metalness: 0.5 });
-    this.stage = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.02, 0.25), stageMat);
-    this.stage.userData = { isEyepiece: true, name: 'แท่นวางสไลด์ (คลิกเพื่อส่องกล้อง)' };
-    this.interactiveObjects.push(this.stage);
-    this.stageGroup.add(this.stage);
-
+    this.stage = clickable(put(this.stageGroup, rbox(0.27, 0.018, 0.23, 0.006), black), eyeData('แท่นวางสไลด์ (คลิกเพื่อส่องกล้อง)'));
     this.stageHoleMat = new THREE.MeshBasicMaterial({ color: 0xffeeaa });
-    const stageHole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.025, 16), this.stageHoleMat);
-    this.stageGroup.add(stageHole);
-
-    // Slide clips
-    [-0.08, 0.08].forEach(cx => {
-      const clip = new THREE.Mesh(
-        new THREE.BoxGeometry(0.015, 0.008, 0.08),
-        new THREE.MeshStandardMaterial({ color: 0xbdc3c7, metalness: 0.9 })
-      );
-      clip.position.set(cx, 0.015, 0);
-      this.stageGroup.add(clip);
+    put(this.stageGroup, cylinder(0.022, 0.022, 0.02, 24), this.stageHoleMat);
+    put(this.stageGroup, rbox(0.22, 0.006, 0.012, 0.002), steel(), 0, 0.012, -0.075);
+    [-0.075, 0.075].forEach(x => {
+      put(this.stageGroup, tube([[x, 0.012, -0.075], [x, 0.022, -0.03], [x * 0.75, 0.018, 0.005]], 0.0035, 12, 8), chrome());
     });
+    put(this.stageGroup, cylinder(0.006, 0.006, 0.09, 10), chrome(), 0.12, -0.04, 0.05);
+    put(this.stageGroup, cylinder(0.016, 0.016, 0.022, 20), black, 0.12, -0.088, 0.05);
+    put(this.stageGroup, cylinder(0.011, 0.011, 0.02, 20), chrome(), 0.12, -0.11, 0.05);
 
-    // Active Slide on Stage
-    const slideGeo = new THREE.BoxGeometry(0.12, 0.006, 0.045);
-    const slideMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, roughness: 0.1 });
-    this.activeSlideMesh = new THREE.Mesh(slideGeo, slideMat);
-    this.activeSlideMesh.position.set(0, 0.014, 0);
-    this.activeSlideMesh.userData = { isEyepiece: true, name: 'สไลด์บนแท่นวาง (คลิกเพื่อก้มส่องเซลล์)' };
-    this.interactiveObjects.push(this.activeSlideMesh);
-    this.stageGroup.add(this.activeSlideMesh);
-
-    // Specimen spot on slide
+    this.activeSlideMesh = clickable(put(this.stageGroup, rbox(0.12, 0.005, 0.045, 0.002), glassMat(0xf2fbff, 0.55), 0, 0.015, 0),
+      eyeData('สไลด์บนแท่นวาง (คลิกเพื่อก้มส่องเซลล์)'));
     this.spotMat = new THREE.MeshBasicMaterial({ color: 0xa3e635, side: THREE.DoubleSide });
-    this.spotMesh = new THREE.Mesh(new THREE.CircleGeometry(0.012, 16), this.spotMat);
+    this.spotMesh = put(this.stageGroup, new THREE.CircleGeometry(0.012, 20), this.spotMat, 0, 0.0185, 0);
     this.spotMesh.rotation.x = -Math.PI / 2;
-    this.spotMesh.position.set(0, 0.019, 0);
-    this.stageGroup.add(this.spotMesh);
+    m.add(this.stageGroup);
 
-    this.microGroup.add(this.stageGroup);
-
-    // 4. Focus Knobs (Coarse & Fine)
-    const knobMat = new THREE.MeshStandardMaterial({ color: 0x718093, roughness: 0.3, metalness: 0.7 });
+    // Knurled focus knobs, one pair per side. Axles run along X.
     this.coarseKnobMeshes = [];
     this.fineKnobMeshes = [];
-
-    [-0.065, 0.065].forEach(kx => {
-      const knobCoarse = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.025, 20), knobMat);
-      knobCoarse.rotation.z = Math.PI / 2;
-      knobCoarse.position.set(kx, 0.22, -0.14);
-      knobCoarse.userData = { isKnob: true, type: 'coarse', name: 'ปุ่มปรับภาพหยาบ (Coarse Focus)' };
-      this.microGroup.add(knobCoarse);
-      this.interactiveObjects.push(knobCoarse);
-      this.coarseKnobMeshes.push(knobCoarse);
-
-      const knobFine = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.035, 20), knobMat);
-      knobFine.rotation.z = Math.PI / 2;
-      knobFine.position.set(kx * 1.35, 0.22, -0.14);
-      knobFine.userData = { isKnob: true, type: 'fine', name: 'ปุ่มปรับภาพละเอียด (Fine Focus)' };
-      this.microGroup.add(knobFine);
-      this.interactiveObjects.push(knobFine);
-      this.fineKnobMeshes.push(knobFine);
+    const knob = (radius, width, material, teeth) => {
+      const geo = new THREE.CylinderGeometry(radius, radius, width, teeth, 1);
+      geo.rotateZ(Math.PI / 2);
+      return new THREE.Mesh(geo, material);
+    };
+    [-1, 1].forEach(side => {
+      put(m, cylinder(0.008, 0.008, 0.06, 10), chrome(), side * 0.055, 0.2, -0.185).rotation.z = Math.PI / 2;
+      const coarse = knob(0.045, 0.026, black, 36);
+      coarse.position.set(side * 0.075, 0.2, -0.185);
+      clickable(coarse, { isKnob: true, type: 'coarse', name: 'ปุ่มปรับภาพหยาบ (Coarse Focus)' });
+      put(coarse, rbox(0.004, 0.05, 0.008, 0.002), chrome(), side * 0.0135, 0.018, 0);
+      this.coarseKnobMeshes.push(coarse);
+      const fine = knob(0.027, 0.022, steel(), 28);
+      fine.position.set(side * 0.1, 0.2, -0.185);
+      clickable(fine, { isKnob: true, type: 'fine', name: 'ปุ่มปรับภาพละเอียด (Fine Focus)' });
+      this.fineKnobMeshes.push(fine);
+      m.add(coarse, fine);
     });
 
-    // 5. Revolving Nosepiece
-    const noseMat = new THREE.MeshStandardMaterial({ color: 0xdcdde1, metalness: 0.9, roughness: 0.2 });
-    this.nosepiece = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.02, 24), noseMat);
-    this.nosepiece.position.set(0, 0.39, 0.04);
-    this.nosepiece.userData = { isNosepiece: true, name: 'แป้นเปลี่ยนเลนส์ใกล้วัตถุ (คลิกเพื่อหมุน 4x/10x/40x/100x)' };
-    this.interactiveObjects.push(this.nosepiece);
-    this.microGroup.add(this.nosepiece);
-
-    // 4 Objectives
+    // Revolving nosepiece with four colour-banded objectives
+    put(m, cylinder(0.042, 0.05, 0.085, 28), body, 0, 0.45, 0.04);
+    this.nosepiece = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.042, 0.024, 36), chrome());
+    this.nosepiece.position.set(0, 0.396, 0.04);
+    clickable(this.nosepiece, { isNosepiece: true, name: 'แป้นเปลี่ยนเลนส์ใกล้วัตถุ (คลิกเพื่อหมุน 4x/10x/40x/100x)' });
+    m.add(this.nosepiece);
     this.objectives = [
-      { mag: 4, color: 0xef4444, length: 0.042, angle: 0 },
-      { mag: 10, color: 0xf59e0b, length: 0.058, angle: Math.PI / 2 },
-      { mag: 40, color: 0x3b82f6, length: 0.078, angle: Math.PI },
-      { mag: 100, color: 0xffffff, length: 0.095, angle: -Math.PI / 2 }
+      { mag: 4, color: 0xef4444, length: 0.046, angle: 0 },
+      { mag: 10, color: 0xf59e0b, length: 0.062, angle: Math.PI / 2 },
+      { mag: 40, color: 0x3b82f6, length: 0.08, angle: Math.PI },
+      { mag: 100, color: 0xf8fafc, length: 0.094, angle: -Math.PI / 2 }
     ];
-
-    this.objectives.forEach(obj => {
-      const objGroup = new THREE.Group();
-      const lensBody = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.014, 0.016, obj.length, 16),
-        new THREE.MeshStandardMaterial({ color: 0x2f3640, metalness: 0.85 })
-      );
-      lensBody.position.y = -obj.length / 2;
-      objGroup.add(lensBody);
-
-      const ring = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.0165, 0.0165, 0.008, 16),
-        new THREE.MeshBasicMaterial({ color: obj.color })
-      );
-      ring.position.y = -obj.length * 0.4;
-      objGroup.add(ring);
-
-      const rad = 0.038;
-      objGroup.position.set(Math.cos(obj.angle) * rad, 0, Math.sin(obj.angle) * rad);
-      this.nosepiece.add(objGroup);
+    this.objectives.forEach(o => {
+      const lens = new THREE.Group();
+      const len = o.length;
+      put(lens, lathe([[0.0001, -len], [0.006, -len], [0.009, -len + 0.012], [0.014, -len * 0.55], [0.015, -0.008], [0.011, 0]], 20), chrome());
+      put(lens, cylinder(0.0155, 0.0152, 0.007, 20), new THREE.MeshBasicMaterial({ color: o.color }), 0, -len * 0.4, 0);
+      lens.position.set(Math.cos(o.angle) * 0.034, -0.008, Math.sin(o.angle) * 0.034);
+      this.nosepiece.add(lens);
     });
 
-    // 6. Binocular Eyepiece Head (The actual ocular tubes where the player looks!)
-    const head = new THREE.Mesh(
-      new THREE.BoxGeometry(0.09, 0.08, 0.1),
-      new THREE.MeshStandardMaterial({ color: 0x2f3640, metalness: 0.7 })
-    );
-    head.position.set(0, 0.58, 0.02);
+    // Binocular head and eyepiece tubes
+    const headName = 'เลนส์ใกล้ตา (คลิกเพื่อก้มส่องกล้อง)';
+    const head = clickable(put(m, rbox(0.11, 0.075, 0.095, 0.022, 4), body, 0, 0.58, 0.02), eyeData(headName));
     head.rotation.x = -Math.PI / 6;
-    head.userData = { isEyepiece: true, name: 'เลนส์ใกล้ตา (คลิกเพื่อก้มส่องกล้อง)' };
-    this.microGroup.add(head);
-    this.interactiveObjects.push(head);
-
     [-0.035, 0.035].forEach(ox => {
-      const ep = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.018, 0.018, 0.09, 16),
-        new THREE.MeshStandardMaterial({ color: 0x1e272e, metalness: 0.8 })
-      );
-      ep.position.set(ox, 0.65, 0.06);
-      ep.rotation.x = -Math.PI / 6;
-      ep.userData = { isEyepiece: true, name: 'เลนส์ใกล้ตา (คลิกเพื่อก้มส่องกล้อง)' };
-      this.microGroup.add(ep);
-      this.interactiveObjects.push(ep);
-
-      // Real optical lens inside eyepiece reflecting live specimen projection
-      const ocularLens = new THREE.Mesh(
-        new THREE.CircleGeometry(0.015, 24),
-        new THREE.MeshBasicMaterial({ map: this.displayTexture, side: THREE.DoubleSide })
-      );
-      ocularLens.position.set(ox, 0.69, 0.082);
-      ocularLens.rotation.x = -Math.PI / 6;
-      ocularLens.userData = { isEyepiece: true, name: 'เลนส์ใกล้ตา (คลิกเพื่อก้มส่องกล้อง)' };
-      this.microGroup.add(ocularLens);
-      this.interactiveObjects.push(ocularLens);
+      const eyepiece = clickable(put(m, lathe([[0.016, -0.045], [0.017, 0.01], [0.022, 0.016], [0.022, 0.03], [0.018, 0.034], [0.024, 0.045], [0.016, 0.046]], 24), black, ox, 0.65, 0.06), eyeData(headName));
+      eyepiece.rotation.x = Math.PI / 6;
+      // Live specimen projected on the eye lens
+      const lens = clickable(put(m, new THREE.CircleGeometry(0.015, 24), new THREE.MeshBasicMaterial({ map: this.displayTexture, side: THREE.DoubleSide }), ox, 0.6905, 0.0835), eyeData(headName));
+      lens.rotation.x = -Math.PI / 3;
     });
+    const brand = labelPlane(['BIO·SCOPE'], 0.07, 0.02, { px: 256 });
+    brand.position.set(0, 0.525, 0.061);
+    m.add(brand);
 
-    this.group.add(this.microGroup);
+    this.group.add(m);
+    this.nosepiece.children.forEach(lens => compact(lens));
+    compact(this.stageGroup, [this.spotMesh]);
+    compact(m, [this.stageGroup, this.nosepiece]);
   }
 
   initSlideStation() {
-    // Wooden specimen slide box on the desk to the left
-    const boxGeo = new THREE.BoxGeometry(0.38, 0.04, 0.26);
-    const boxMat = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.5 });
-    const box = new THREE.Mesh(boxGeo, boxMat);
-    box.position.set(-0.55, 0.02, 0);
-    this.group.add(box);
+    // Open wooden slide box on the desk to the left
+    const wood = mat(0x8a5a2b, 0.5);
+    put(this.group, rbox(0.34, 0.016, 0.26, 0.006), wood, -0.55, 0.008, 0);
+    [-1, 1].forEach(side => {
+      put(this.group, rbox(0.34, 0.036, 0.014, 0.005), wood, -0.55, 0.028, side * 0.125);
+      put(this.group, rbox(0.014, 0.036, 0.25, 0.005), wood, -0.55 + side * 0.165, 0.028, 0);
+    });
+    put(this.group, rbox(0.31, 0.006, 0.23, 0.002), mat(0x1f3b2d, 0.95), -0.55, 0.019, 0);
 
     const specimens = [
       { id: 'onion', name: 'สไลด์: เซลล์เยื่อหอม (Onion)', color: 0xa3e635, posZ: -0.08 },
@@ -262,10 +200,8 @@ export class MicroscopeStation {
       const sGroup = new THREE.Group();
       sGroup.position.set(-0.55, 0.045, sp.posZ);
 
-      const sMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(0.24, 0.008, 0.038),
-        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.2, transparent: true, opacity: 0.85 })
-      );
+      const sMesh = new THREE.Mesh(rbox(0.24, 0.007, 0.04, 0.0025), glassMat(0xeaf6fb, 0.75));
+      put(sGroup, rbox(0.045, 0.001, 0.04, 0.0004), mat(0xf8fafc, 0.8), -0.096, 0.0042, 0);
       sGroup.add(sMesh);
 
       // Label on slide
@@ -299,55 +235,27 @@ export class MicroscopeStation {
   }
 
   initStainBottles() {
-    // Dropper Bottles Stand to the right of the microscope
-    const stand = new THREE.Mesh(
-      new THREE.BoxGeometry(0.26, 0.02, 0.16),
-      new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.4 })
-    );
-    stand.position.set(0.5, 0.01, 0);
-    this.group.add(stand);
-
-    // Bottle 1: Iodine
-    this.createStainBottle(new THREE.Vector3(0.44, 0.02, 0), 0x78350f, 'ไอโอดีน (Iodine)', 'iodine');
-
-    // Bottle 2: Methylene Blue
-    this.createStainBottle(new THREE.Vector3(0.56, 0.02, 0), 0x1e3a8a, 'เมทิลีนบลู (M. Blue)', 'methyleneBlue');
+    // Dropper bottle stand to the right of the microscope
+    put(this.group, rbox(0.26, 0.022, 0.13, 0.008), mat(0x475569, 0.4, 0.3), 0.5, 0.011, 0);
+    this.createStainBottle(new THREE.Vector3(0.44, 0.022, 0), 0x78350f, 'ไอโอดีน (Iodine)', 'iodine');
+    this.createStainBottle(new THREE.Vector3(0.56, 0.022, 0), 0x1e3a8a, 'เมทิลีนบลู (M. Blue)', 'methyleneBlue');
   }
 
   createStainBottle(pos, color, labelText, stainId) {
-    const group = new THREE.Group();
-    group.position.copy(pos);
-
-    const body = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.032, 0.035, 0.09, 16),
-      new THREE.MeshStandardMaterial({ color, roughness: 0.2, transparent: true, opacity: 0.85 })
-    );
-    body.position.y = 0.045;
-    group.add(body);
-
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.025, 16), new THREE.MeshStandardMaterial({ color: 0x111827 }));
-    cap.position.y = 0.1;
-    group.add(cap);
-
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.02, 16, 16), new THREE.MeshStandardMaterial({ color: 0xd97706 }));
-    bulb.position.y = 0.12;
-    group.add(bulb);
-
-    const clickName = `ขวดสารย้อมสี: ${labelText} (คลิกเพื่อหยดใส่สไลด์)`;
-    body.userData = { isStainBottle: true, stainId, name: clickName };
-    bulb.userData = { isStainBottle: true, stainId, name: clickName };
-    this.interactiveObjects.push(body);
-    this.interactiveObjects.push(bulb);
-
-    this.group.add(group);
+    const bottle = dropperBottle(color, stainId === 'iodine' ? 'IODINE' : 'M.BLUE');
+    bottle.position.copy(pos);
+    bottle.userData = { isStainBottle: true, stainId, name: `ขวดสารย้อมสี: ${labelText} (คลิกเพื่อหยดใส่สไลด์)` };
+    this.interactiveObjects.push(bottle);
+    this.group.add(bottle);
   }
 
   initLabNotebookOnDesk() {
     // Open Student Lab Notebook sitting on the desk
-    const book = new THREE.Mesh(
-      new THREE.BoxGeometry(0.34, 0.02, 0.26),
-      new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.6 })
-    );
+    const book = new THREE.Mesh(rbox(0.34, 0.018, 0.26, 0.004), mat(0xf8f6ee, 0.75));
+    put(book, rbox(0.355, 0.006, 0.275, 0.002), mat(0x1d4f7c, 0.55), 0, -0.008, 0);
+    for (let i = 0; i < 9; i++) {
+      put(book, new THREE.TorusGeometry(0.008, 0.0016, 6, 12), chrome(), -0.165, 0.008, -0.1 + i * 0.025);
+    }
     book.position.set(-0.55, 0.01, 0.35);
 
     const canvas = document.createElement('canvas');
@@ -515,15 +423,8 @@ export class MicroscopeStation {
     ctx.translate(this.stagePanX, this.stagePanY);
 
     const mag = this.currentObjective;
-    if (this.currentSpecimen === 'onion') {
-      this.drawOnionCells(ctx, w, h, mag, stainEffect);
-    } else if (this.currentSpecimen === 'cheek') {
-      this.drawCheekCells(ctx, w, h, mag, stainEffect);
-    } else if (this.currentSpecimen === 'blood') {
-      this.drawBloodSmear(ctx, w, h, mag, stainEffect);
-    } else if (this.currentSpecimen === 'paramecium') {
-      this.drawParamecium(ctx, w, h, mag, stainEffect);
-    }
+    const draw = { onion: art.onion, cheek: art.cheek, blood: art.blood, paramecium: art.paramecium }[this.currentSpecimen];
+    draw?.(ctx, w, h, mag, stainEffect, this.currentStain, { x: this.stagePanX, y: this.stagePanY });
 
     ctx.restore();
 
@@ -533,6 +434,14 @@ export class MicroscopeStation {
 
     ctx.restore();
     ctx.filter = 'none';
+
+    const vignette = ctx.createRadialGradient(w / 2, h / 2, h * 0.2, w / 2, h / 2, h * 0.46);
+    vignette.addColorStop(0, 'rgba(10, 14, 20, 0)');
+    vignette.addColorStop(1, 'rgba(10, 14, 20, 0.55)');
+    ctx.fillStyle = vignette;
+    ctx.beginPath();
+    ctx.arc(w / 2, h / 2, h * 0.46, 0, Math.PI * 2);
+    ctx.fill();
 
     // Lens Outer Ring
     ctx.strokeStyle = '#0284c7';
@@ -582,174 +491,6 @@ export class MicroscopeStation {
     }
   }
 
-  drawOnionCells(ctx, w, h, mag, stain) {
-    const scale = (mag / 10) * 1.25;
-    const cellW = 140 * scale;
-    const cellH = 65 * scale;
-    const cols = Math.ceil(w / cellW) + 4;
-    const rows = Math.ceil(h / cellH) + 4;
-
-    ctx.strokeStyle = '#2d5a27';
-    ctx.lineWidth = 4 * scale;
-
-    for (let r = -2; r < rows; r++) {
-      const offsetX = (r % 2) * (cellW * 0.4);
-      for (let c = -2; c < cols; c++) {
-        const cx = c * cellW - 100 + offsetX;
-        const cy = r * cellH - 50;
-
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
-        ctx.fillRect(cx, cy, cellW - 4, cellH - 4);
-        ctx.strokeRect(cx, cy, cellW - 4, cellH - 4);
-
-        ctx.strokeStyle = 'rgba(100, 150, 100, 0.25)';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(cx + 10, cy + 10);
-        ctx.lineTo(cx + cellW - 15, cy + cellH - 15);
-        ctx.stroke();
-
-        const nucX = cx + cellW * 0.78;
-        const nucY = cy + cellH * 0.35;
-        const nucRadius = 12 * scale;
-
-        ctx.fillStyle = this.currentStain === 'iodine'
-          ? `rgba(180, 83, 9, ${stain.nucleusVisibility})`
-          : `rgba(37, 99, 235, ${stain.nucleusVisibility})`;
-
-        ctx.beginPath();
-        ctx.arc(nucX, nucY, nucRadius, 0, Math.PI * 2);
-        ctx.fill();
-
-        if (mag >= 40) {
-          ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
-          ctx.beginPath();
-          ctx.arc(nucX + 2, nucY - 1, 3.5 * scale, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-    }
-  }
-
-  drawCheekCells(ctx, w, h, mag, stain) {
-    const scale = (mag / 10);
-    const cells = [
-      { x: w * 0.48, y: h * 0.46, r: 120 * scale },
-      { x: w * 0.35, y: h * 0.58, r: 95 * scale },
-      { x: w * 0.62, y: h * 0.40, r: 110 * scale },
-      { x: w * 0.52, y: h * 0.68, r: 80 * scale }
-    ];
-
-    cells.forEach(cell => {
-      ctx.beginPath();
-      const points = 12;
-      for (let i = 0; i < points; i++) {
-        const ang = (i / points) * Math.PI * 2;
-        const dist = cell.r * (0.85 + Math.sin(i * 3 + cell.x) * 0.15);
-        const px = cell.x + Math.cos(ang) * dist;
-        const py = cell.y + Math.sin(ang) * dist;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
-
-      ctx.fillStyle = 'rgba(190, 220, 250, 0.45)';
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(50, 90, 160, 0.6)';
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-
-      const nucR = 20 * scale;
-      ctx.fillStyle = this.currentStain === 'methyleneBlue'
-        ? `rgba(29, 78, 216, ${stain.nucleusVisibility})`
-        : `rgba(100, 116, 139, ${stain.nucleusVisibility})`;
-
-      ctx.beginPath();
-      ctx.arc(cell.x, cell.y, nucR, 0, Math.PI * 2);
-      ctx.fill();
-    });
-  }
-
-  drawBloodSmear(ctx, w, h, mag, stain) {
-    const scale = (mag / 10);
-    const rbcRadius = 18 * scale;
-    const count = mag === 4 ? 400 : mag === 10 ? 150 : 50;
-
-    for (let i = 0; i < count; i++) {
-      const rx = (Math.sin(i * 99) * 0.5 + 0.5) * (w * 0.8) + w * 0.1;
-      const ry = (Math.cos(i * 37) * 0.5 + 0.5) * (h * 0.8) + h * 0.1;
-
-      ctx.fillStyle = 'rgba(239, 68, 68, 0.75)';
-      ctx.beginPath();
-      ctx.arc(rx, ry, rbcRadius, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = 'rgba(254, 202, 202, 0.85)';
-      ctx.beginPath();
-      ctx.arc(rx, ry, rbcRadius * 0.45, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    const wbcX = w * 0.5;
-    const wbcY = h * 0.5;
-    const wbcR = rbcRadius * 1.8;
-
-    ctx.fillStyle = 'rgba(224, 231, 255, 0.85)';
-    ctx.beginPath();
-    ctx.arc(wbcX, wbcY, wbcR, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = `rgba(109, 40, 217, ${stain.nucleusVisibility})`;
-    [
-      { x: -wbcR * 0.35, y: -wbcR * 0.25, r: wbcR * 0.35 },
-      { x: wbcR * 0.25, y: -wbcR * 0.3, r: wbcR * 0.32 },
-      { x: wbcR * 0.1, y: wbcR * 0.3, r: wbcR * 0.38 }
-    ].forEach(l => {
-      ctx.beginPath();
-      ctx.arc(wbcX + l.x, wbcY + l.y, l.r, 0, Math.PI * 2);
-      ctx.fill();
-    });
-  }
-
-  drawParamecium(ctx, w, h, mag, stain) {
-    const scale = (mag / 10);
-    const px = w * 0.5;
-    const py = h * 0.5;
-    const len = 220 * scale;
-    const wid = 70 * scale;
-    const ang = -0.15;
-
-    ctx.save();
-    ctx.translate(px, py);
-    ctx.rotate(ang);
-
-    ctx.strokeStyle = 'rgba(100, 200, 120, 0.6)';
-    ctx.lineWidth = 1.5;
-    for (let c = 0; c < 60; c++) {
-      const ca = (c / 60) * Math.PI * 2;
-      const cdx = (Math.cos(ca) * len) / 2;
-      const cdy = (Math.sin(ca) * wid) / 2;
-      ctx.beginPath();
-      ctx.moveTo(cdx, cdy);
-      ctx.lineTo(cdx + Math.cos(ca) * 10, cdy + Math.sin(ca) * 10);
-      ctx.stroke();
-    }
-
-    ctx.beginPath();
-    ctx.ellipse(0, 0, len / 2, wid / 2, 0, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(187, 247, 208, 0.65)';
-    ctx.fill();
-    ctx.strokeStyle = '#15803d';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-
-    ctx.fillStyle = `rgba(30, 64, 175, ${stain.nucleusVisibility})`;
-    ctx.beginPath();
-    ctx.ellipse(-len * 0.05, -wid * 0.05, 26 * scale, 16 * scale, 0.2, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.restore();
-  }
 
   drawRoundedPanel(ctx, x, y, w, h, r, fill, stroke, lineWidth = 4) {
     ctx.fillStyle = fill;
@@ -1053,7 +794,12 @@ export class MicroscopeStation {
   }
 
   update(time) {
-    // Specimen display is event-driven for maximum VR 90FPS stability
+    // Event-driven for VR frame rate; only swimming specimens redraw, at 15 fps
+    const watching = this.liveView || this.vrOcularMode;
+    if (watching && this.currentSpecimen === 'paramecium' && time - (this.lastLive || 0) > 0.066) {
+      this.lastLive = time;
+      this.updateMicroscopeDisplay();
+    }
   }
 
   handleClick(intersectedObj) {

@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-  <title>ห้องเรียนชีววิทยาเสมือนจริง 3D & VR (Virtual Biology Classroom)</title>
+  <title>ห้องปฏิบัติการชีววิทยาเสมือนจริง 3D & VR (Virtual Biology Lab)</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   
   <style>
     * {
@@ -72,6 +73,8 @@
 
     .top-tools {
       display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
       gap: 8px;
       pointer-events: auto;
     }
@@ -312,263 +315,6 @@
       display: none !important;
     }
 
-    .ocular-top-bar {
-      pointer-events: auto;
-      background: linear-gradient(135deg, rgba(15, 23, 42, 0.94), rgba(17, 29, 54, 0.94));
-      backdrop-filter: blur(16px);
-      border: 1px solid rgba(56, 189, 248, 0.28);
-      border-radius: 22px;
-      padding: 10px 20px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 14px;
-      width: 96%;
-      max-width: 1060px;
-      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.7);
-    }
-
-    .ocular-quick-pills {
-      pointer-events: auto;
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      gap: 8px;
-      margin-top: 6px;
-    }
-
-    .ocular-pill-btn {
-      background: rgba(15, 23, 42, 0.9);
-      color: #cbd5e1;
-      border: 1px solid rgba(56, 189, 248, 0.25);
-      border-radius: 16px;
-      padding: 5px 12px;
-      font-size: 0.78rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.15s;
-    }
-
-    .ocular-pill-btn:hover {
-      border-color: #38bdf8;
-      color: #ffffff;
-    }
-
-    .ocular-pill-btn.active {
-      background: rgba(2, 132, 199, 0.35);
-      border-color: #38bdf8;
-      color: #7dd3fc;
-      box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
-    }
-
-    .focus-meter-track {
-      width: 140px;
-      height: 7px;
-      background: #0f172a;
-      border-radius: 999px;
-      border: 1px solid #334155;
-      overflow: hidden;
-      position: relative;
-    }
-
-    .focus-meter-zone {
-      position: absolute;
-      left: 44%;
-      width: 12%;
-      top: 0;
-      bottom: 0;
-      background: rgba(16, 185, 129, 0.35);
-    }
-
-    #eye-focus-meter-needle {
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      width: 8px;
-      background: #10b981;
-      border-radius: 999px;
-      transform: translateX(-50%);
-      left: 50%;
-      transition: left 0.08s ease;
-    }
-
-    .ocular-title {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      color: #38bdf8;
-      font-weight: 700;
-      font-size: 0.95rem;
-    }
-
-    .focus-status-badge {
-      background: rgba(16, 185, 129, 0.2);
-      color: #10b981;
-      border: 1px solid rgba(16, 185, 129, 0.4);
-      font-size: 0.72rem;
-      padding: 2px 8px;
-      border-radius: 12px;
-      font-weight: 600;
-      transition: all 0.2s;
-    }
-
-    .focus-status-badge.blur {
-      background: rgba(245, 158, 11, 0.2);
-      color: #f59e0b;
-      border-color: rgba(245, 158, 11, 0.4);
-    }
-
-    .pulse-dot {
-      width: 9px;
-      height: 9px;
-      border-radius: 50%;
-      background: #10b981;
-      box-shadow: 0 0 10px #10b981;
-      animation: pulse 1.5s infinite;
-    }
-
-    @keyframes pulse {
-      0% { transform: scale(0.9); opacity: 0.7; }
-      50% { transform: scale(1.3); opacity: 1; }
-      100% { transform: scale(0.9); opacity: 0.7; }
-    }
-
-    .ocular-center-container {
-      position: relative;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      pointer-events: auto;
-    }
-
-    .binocular-mask {
-      position: relative;
-      width: 500px;
-      height: 500px;
-      max-width: 66vmin;
-      max-height: 66vmin;
-      border-radius: 50%;
-      overflow: hidden;
-      box-shadow: 0 0 70px rgba(56, 189, 248, 0.28), inset 0 0 32px rgba(0, 0, 0, 0.85);
-      border: 4px solid rgba(56, 189, 248, 0.45);
-      cursor: grab;
-    }
-
-    .binocular-mask:active {
-      cursor: grabbing;
-    }
-
-    #eyepiece-canvas {
-      width: 100%;
-      height: 100%;
-      display: block;
-      background: #000000;
-    }
-
-    .lens-glare {
-      position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      border-radius: 50%;
-      background: radial-gradient(circle at 30% 25%, rgba(255, 255, 255, 0.12) 0%, transparent 60%);
-      pointer-events: none;
-    }
-
-    .drag-hint {
-      margin-top: 8px;
-      color: #cbd5e1;
-      font-size: 0.78rem;
-      background: rgba(15, 23, 42, 0.85);
-      padding: 4px 14px;
-      border-radius: 20px;
-      border: 1px solid rgba(255, 255, 255, 0.1);
-    }
-
-    /* Minimalist Optical Controls Dock */
-    .ocular-controls-dock {
-      pointer-events: auto;
-      background: rgba(15, 23, 42, 0.94);
-      backdrop-filter: blur(14px);
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      border-radius: 20px;
-      padding: 8px 18px;
-      display: flex;
-      gap: 16px;
-      align-items: center;
-      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.9);
-      max-width: 95vw;
-      overflow-x: auto;
-    }
-
-    .dock-group {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      border-right: 1px solid rgba(255, 255, 255, 0.1);
-      padding-right: 14px;
-    }
-
-    .dock-group:last-child {
-      border-right: none;
-      padding-right: 0;
-    }
-
-    .dock-label {
-      font-size: 0.78rem;
-      font-weight: 700;
-      color: #38bdf8;
-      white-space: nowrap;
-    }
-
-    .mini-btn {
-      background: #1e293b;
-      color: #f1f5f9;
-      border: 1px solid #334155;
-      padding: 5px 9px;
-      border-radius: 6px;
-      font-size: 0.8rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.1s;
-    }
-
-    .mini-btn:hover {
-      background: #334155;
-      border-color: #38bdf8;
-    }
-
-    .mag-btn {
-      background: #1e293b;
-      color: #cbd5e1;
-      border: 1px solid #334155;
-      padding: 6px 12px;
-      border-radius: 8px;
-      font-size: 0.8rem;
-      font-weight: 700;
-      cursor: pointer;
-      transition: all 0.15s;
-    }
-
-    .mag-btn:hover {
-      background: #0369a1;
-      color: #ffffff;
-    }
-
-    .mag-btn.active {
-      background: #0284c7;
-      color: #ffffff;
-      border-color: #38bdf8;
-      box-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
-    }
-
-    .focus-range {
-      width: 85px;
-      cursor: pointer;
-    }
-
     /* Biology Lab Notebook Modal */
     #lab-notebook-modal {
       position: fixed;
@@ -700,96 +446,15 @@
       border-color: #38bdf8;
     }
 
-    /* Minimal AI Assistant Dialogue Bar (opens when clicking Dr. Bio AI Avatar) */
-    #ai-dialogue-panel {
-      position: fixed;
-      bottom: 24px;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 92%;
-      max-width: 680px;
-      background: rgba(15, 23, 42, 0.94);
-      backdrop-filter: blur(14px);
-      border: 1px solid rgba(56, 189, 248, 0.5);
-      border-radius: 20px;
-      padding: 16px 20px;
-      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.75);
-      z-index: 80;
-    }
-
-    #ai-dialogue-panel.hidden {
-      display: none;
-    }
-
-    .ai-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 10px;
-    }
-
-    .ai-reply-text {
-      font-size: 0.95rem;
-      line-height: 1.5;
-      color: #f8fafc;
-      margin-bottom: 12px;
-      background: rgba(30, 41, 59, 0.7);
-      padding: 10px 14px;
-      border-radius: 12px;
-      border-left: 3px solid #38bdf8;
-    }
-
-    .ai-chips {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-bottom: 10px;
-    }
-
-    .ai-chip-btn {
-      background: #1e293b;
-      color: #38bdf8;
-      border: 1px solid #334155;
-      padding: 5px 11px;
-      border-radius: 14px;
-      font-size: 0.78rem;
-      cursor: pointer;
-      transition: all 0.15s;
-    }
-
-    .ai-chip-btn:hover {
-      background: #0284c7;
-      color: #ffffff;
-      border-color: #38bdf8;
-    }
-
-    .ai-input-row {
-      display: flex;
-      gap: 8px;
-    }
-
-    #ai-question-input {
-      flex: 1;
-      background: #0b1120;
-      border: 1px solid #334155;
-      border-radius: 12px;
-      padding: 9px 14px;
-      color: #f8fafc;
-      font-size: 0.9rem;
-      outline: none;
-    }
-
-    #ai-question-input:focus {
-      border-color: #38bdf8;
-    }
   </style>
+  <link rel="stylesheet" href="./ui.css">
 
-  <!-- Modern Import Map for Three.js -->
+  <!-- Three.js r160 is vendored locally: no CDN dependency, works offline / in VR headsets -->
   <script type="importmap">
     {
       "imports": {
-        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+        "three": "./vendor/three/three.module.js",
+        "three/addons/": "./vendor/three/addons/"
       }
     }
   </script>
@@ -818,25 +483,30 @@
     <header id="classroom-header">
       <div class="classroom-badge">
         <span style="font-size: 1.15rem;">🏫</span>
-        <span class="room-title">ห้องเรียนชีววิทยา</span>
-        <span class="room-tag">3D & VR Classroom</span>
+        <span class="room-title" id="room-title">ห้องปฏิบัติการชีววิทยา</span>
+        <span class="room-tag" id="room-tag">3D & VR Classroom</span>
       </div>
 
-      <div class="top-tools">
-        <button id="open-notebook-btn" class="minimal-btn" title="สมุดรายงานบันทึกภาพผลการทดลอง">
-          <span>📖</span> สมุดแล็บ
-        </button>
-        <button id="open-quiz-btn" class="minimal-btn" title="แบบทดสอบความรู้">
-          <span>📝</span> แบบทดสอบ
-        </button>
-        <button id="audio-toggle-btn" class="minimal-btn" title="เปิด/ปิดเสียง">
-          <span id="audio-icon">🔊</span> เสียง
-        </button>
+      <button id="menu-btn" class="minimal-btn" aria-expanded="false" title="เมนู">☰ เมนู</button>
+      <div class="top-tools" id="app-menu">
+        <button id="room-switch-btn" class="menu-item" title="สลับห้อง (คีย์ L)"><span id="room-switch-icon">🧪</span> <span id="room-switch-label">ห้องแล็บใหม่</span></button>
+        <button id="open-notebook-btn" class="menu-item"><span>📖</span> สมุดแล็บ</button>
+        <button id="open-quiz-btn" class="menu-item"><span>📝</span> แบบทดสอบ</button>
+        <button id="audio-toggle-btn" class="menu-item"><span id="audio-icon">🔊</span> เสียง</button>
+        <button id="help-btn" class="menu-item"><span>❔</span> วิธีเล่น</button>
       </div>
     </header>
 
-    <!-- Continuous Step-by-Step Guidance Banner -->
-    <div id="guidance-banner">🧰 เริ่มต้น: เดินไปหยิบอุปกรณ์จากโต๊ะเบิกอุปกรณ์ด้านหน้าขวา แล้วนำไปวางที่โต๊ะเรียน</div>
+    <!-- One-line step guidance, fades after a few seconds -->
+    <div id="guidance-banner">เลือกการทดลองจากแถบด้านล่าง</div>
+
+    <!-- Panel of the chosen experiment, opened from the dock -->
+    <aside id="mission" class="closed">
+      <button id="mission-toggle" title="ปิดแผง" aria-label="ปิดแผง">✕</button>
+      <div id="mission-body"></div>
+    </aside>
+
+    <nav id="mission-tabs" aria-label="การทดลอง"></nav>
 
     <!-- Minimalist Center Crosshair Dot -->
     <div id="crosshair"></div>
@@ -847,11 +517,13 @@
       <span id="action-text">ใช้งานอุปกรณ์</span>
     </div>
 
-    <!-- First-Person Walking Hint -->
+    <!-- Controls help, opened from the menu -->
     <div id="walk-hint">
-      <div>🚶‍♂️ <strong>เดิน:</strong> <span class="key-cap">W</span><span class="key-cap">A</span><span class="key-cap">S</span><span class="key-cap">D</span></div>
-      <div>👀 <strong>หันมอง (มุมมองคน):</strong> คลิกที่จอเพื่อล็อกเมาส์หันมอง | กด <span class="key-cap">Esc</span> เพื่อปลดล็อก</div>
-      <div>🧰 <strong>เตรียม & ทดลอง:</strong> หยิบอุปกรณ์ไปวางบนจุดสีฟ้าแล้วคลิกเพื่อทดลอง</div>
+      <div><span class="key-cap">W</span><span class="key-cap">A</span><span class="key-cap">S</span><span class="key-cap">D</span> เดิน (กด Shift ค้างเพื่อวิ่ง)</div>
+      <div>คลิกที่ฉากเพื่อหันมองด้วยเมาส์ กด <span class="key-cap">Esc</span> เพื่อปลดล็อก</div>
+      <div>เล็งที่อุปกรณ์แล้วคลิกเพื่อใช้งาน</div>
+      <div><span class="key-cap">1</span>–<span class="key-cap">9</span> กดปุ่มบนแผงการทดลอง</div>
+      <div><span class="key-cap">L</span> สลับห้อง</div>
     </div>
 
     <!-- Touch D-Pad for Touchscreen Devices -->
@@ -867,97 +539,89 @@
        SEPARATE MICROSCOPE EYEPIECE LAYOUT (DOES NOT OVERLAP)
        ======================================================== -->
   <div id="ocular-view-overlay" class="hidden">
-    <!-- Top Bar -->
-    <div class="ocular-top-bar">
-      <div class="ocular-title">
-        <span class="pulse-dot"></span>
-        <div style="display: flex; flex-direction: column; gap: 4px;">
-          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-            <span id="eye-specimen-title" style="font-size: 1.05rem; font-weight: 700; color: #38bdf8;">🧅 เซลล์เยื่อหอม (Onion - Allium Cepa)</span>
-            <span id="eye-focus-status" class="focus-status-badge">✓ โฟกัสคมชัด</span>
-            <div class="focus-meter-track" title="ระดับความคมชัดของโฟกัส">
-              <div class="focus-meter-zone"></div>
-              <div id="eye-focus-meter-needle"></div>
-            </div>
-          </div>
-          <div id="eye-specimen-meta" style="font-size: 0.8rem; color: #cbd5e1;">กำลังขยาย: 100x (เลนส์ใกล้ตา 10x × เลนส์ใกล้วัตถุ 10x) | สีย้อม: ไม่ย้อมสี</div>
-        </div>
-      </div>
-      <div style="display: flex; gap: 8px; flex-shrink: 0;">
-        <button id="ocular-snap-btn" class="minimal-btn" style="background: #16a34a; color: #fff; border: none;">
-          📸 บันทึกภาพลงสมุด
-        </button>
-        <button id="ocular-notebook-btn" class="minimal-btn">
-          📖 ดูสมุดแล็บ
-        </button>
-        <button id="ocular-step-back-btn" class="minimal-btn" style="background: #dc2626; color: #fff; border: none;">
-          ⬅️ ออกจากกล้อง
-        </button>
-      </div>
-    </div>
-
-    <!-- Center Ocular Binocular Viewport + Quick Specimen & Stain Switcher -->
-    <div class="ocular-center-container">
+    <!-- Lens view -->
+    <div class="ocular-stage">
       <div class="binocular-mask" id="binocular-mask-el">
         <canvas id="eyepiece-canvas" width="600" height="600"></canvas>
         <div class="lens-glare"></div>
       </div>
-      <div class="ocular-quick-pills">
-        <button class="ocular-pill-btn specimen-pill active" data-specimen="onion">🧅 เยื่อหอม</button>
-        <button class="ocular-pill-btn specimen-pill" data-specimen="cheek">🧬 เยื่อบุแก้ม</button>
-        <button class="ocular-pill-btn specimen-pill" data-specimen="blood">🩸 เม็ดเลือด</button>
-        <button class="ocular-pill-btn specimen-pill" data-specimen="paramecium">🦠 พารามีเซียม</button>
-        <span style="width: 1px; background: rgba(255,255,255,0.15); margin: 0 4px;"></span>
-        <button class="ocular-pill-btn stain-pill active" data-stain="none">ไม่ย้อมสี</button>
-        <button class="ocular-pill-btn stain-pill" data-stain="iodine">หยดไอโอดีน</button>
-        <button class="ocular-pill-btn stain-pill" data-stain="methyleneBlue">เมทิลีนบลู</button>
-      </div>
-      <div class="drag-hint">🖱️ ลากเมาส์บนเลนส์เพื่อเลื่อนสไลด์ | หมุนลูกกลิ้งเพื่อปรับโฟกัส | กด Esc เพื่อถอยออก</div>
+      <div class="drag-hint">ลากบนเลนส์เพื่อเลื่อนสไลด์ · หมุนลูกกลิ้งเพื่อปรับโฟกัส · Esc เพื่อออก</div>
     </div>
 
-    <!-- Bottom Optical Controls Dock -->
-    <div class="ocular-controls-dock">
-      <!-- Stage Pan Calipers -->
-      <div class="dock-group">
-        <span class="dock-label">เลื่อนสไลด์:</span>
-        <div style="display: flex; flex-direction: column; align-items: center; gap: 2px;">
-          <button id="eye-pan-up" class="mini-btn">▲</button>
-          <div style="display: flex; gap: 4px;">
-            <button id="eye-pan-left" class="mini-btn">◀</button>
-            <button id="eye-pan-down" class="mini-btn">▼</button>
-            <button id="eye-pan-right" class="mini-btn">▶</button>
+    <!-- Single control panel -->
+    <aside class="ocular-panel">
+      <header>
+        <button id="ocular-step-back-btn" class="oc-btn">← ออกจากกล้อง</button>
+        <h2 id="eye-specimen-title">เซลล์เยื่อหอม</h2>
+        <div id="eye-specimen-meta"></div>
+      </header>
+
+      <section>
+        <h4>ตัวอย่าง</h4>
+        <div class="oc-grid two">
+          <button class="oc-btn specimen-pill active" data-specimen="onion">🧅 เยื่อหอม</button>
+          <button class="oc-btn specimen-pill" data-specimen="cheek">🧬 เยื่อบุแก้ม</button>
+          <button class="oc-btn specimen-pill" data-specimen="blood">🩸 เม็ดเลือด</button>
+          <button class="oc-btn specimen-pill" data-specimen="paramecium">🦠 พารามีเซียม</button>
+        </div>
+      </section>
+
+      <section>
+        <h4>สีย้อม</h4>
+        <div class="oc-grid three">
+          <button class="oc-btn stain-pill active" data-stain="none"><i style="background:#eef1f5"></i>ไม่ย้อม</button>
+          <button class="oc-btn stain-pill" data-stain="iodine"><i style="background:#b45309"></i>ไอโอดีน</button>
+          <button class="oc-btn stain-pill" data-stain="methyleneBlue"><i style="background:#1d4ed8"></i>เมทิลีนบลู</button>
+        </div>
+      </section>
+
+      <section>
+        <h4>เลนส์ใกล้วัตถุ</h4>
+        <div class="oc-grid four">
+          <button class="oc-btn mag-btn" data-mag="4">4x</button>
+          <button class="oc-btn mag-btn active" data-mag="10">10x</button>
+          <button class="oc-btn mag-btn" data-mag="40">40x</button>
+          <button class="oc-btn mag-btn" data-mag="100">100x</button>
+        </div>
+      </section>
+
+      <section>
+        <h4>โฟกัส <span id="eye-focus-status" class="focus-status-badge">✓ โฟกัสคมชัด</span></h4>
+        <div class="focus-meter-track">
+          <div class="focus-meter-zone"></div>
+          <div id="eye-focus-meter-needle"></div>
+        </div>
+        <input id="eye-focus-slider" class="focus-range" type="range" min="0" max="100" value="50" aria-label="โฟกัส">
+        <div class="oc-grid four">
+          <button id="focus-coarse-minus" class="oc-btn" title="ปรับหยาบ -">−10</button>
+          <button id="focus-fine-minus" class="oc-btn" title="ปรับละเอียด -">−2</button>
+          <button id="focus-fine-plus" class="oc-btn" title="ปรับละเอียด +">+2</button>
+          <button id="focus-coarse-plus" class="oc-btn" title="ปรับหยาบ +">+10</button>
+        </div>
+      </section>
+
+      <section class="oc-split">
+        <div>
+          <h4>เลื่อนสไลด์</h4>
+          <div class="oc-pad">
+            <button id="eye-pan-up" class="oc-btn">▲</button>
+            <button id="eye-pan-left" class="oc-btn">◀</button>
+            <button id="eye-pan-down" class="oc-btn">▼</button>
+            <button id="eye-pan-right" class="oc-btn">▶</button>
           </div>
         </div>
-      </div>
-
-      <!-- Objective Lenses -->
-      <div class="dock-group">
-        <span class="dock-label">เลนส์ใกล้วัตถุ:</span>
-        <button class="mag-btn" data-mag="4">4x</button>
-        <button class="mag-btn active" data-mag="10">10x</button>
-        <button class="mag-btn" data-mag="40">40x</button>
-        <button class="mag-btn" data-mag="100">100x Oil</button>
-      </div>
-
-      <!-- Focus Controls -->
-      <div class="dock-group">
-        <span class="dock-label">โฟกัส:</span>
-        <button id="focus-coarse-minus" class="mini-btn" title="ปรับหยาบ -">-10</button>
-        <button id="focus-fine-minus" class="mini-btn" title="ปรับละเอียด -">-2</button>
-        <input id="eye-focus-slider" class="focus-range" type="range" min="0" max="100" value="50">
-        <button id="focus-fine-plus" class="mini-btn" title="ปรับละเอียด +">+2</button>
-        <button id="focus-coarse-plus" class="mini-btn" title="ปรับหยาบ +">+10</button>
-      </div>
-
-      <!-- Diaphragm & Micrometer -->
-      <div class="dock-group">
-        <button id="toggle-micrometer-btn" class="mini-btn" style="color: #38bdf8;">📏 ไมโครมิเตอร์: ปิด</button>
-        <div style="display: flex; align-items: center; gap: 6px;">
-          <span style="font-size: 0.75rem; color: #94a3b8;">ม่านแสง:</span>
-          <input id="eye-diaphragm-slider" type="range" min="0.2" max="1.0" step="0.05" value="0.85" style="width: 65px;">
+        <div>
+          <h4>ม่านแสง</h4>
+          <input id="eye-diaphragm-slider" type="range" min="0.2" max="1.0" step="0.05" value="0.85" aria-label="ม่านแสง">
+          <button id="toggle-micrometer-btn" class="oc-btn">📏 ไมโครมิเตอร์: ปิด</button>
         </div>
-      </div>
-    </div>
+      </section>
+
+      <footer class="oc-grid two">
+        <button id="ocular-snap-btn" class="oc-btn solid">📸 บันทึกภาพลงสมุด</button>
+        <button id="ocular-notebook-btn" class="oc-btn">📖 ดูสมุดแล็บ</button>
+      </footer>
+    </aside>
   </div>
 
   <!-- Biology Lab Notebook Modal -->
@@ -966,7 +630,7 @@
       <div class="notebook-header">
         <div>
           <h2 style="color: #38bdf8; font-size: 1.3rem;">📖 สมุดบันทึกผลการทดลองชีววิทยา (Lab Notebook)</h2>
-          <div style="color: #94a3b8; font-size: 0.85rem; margin-top: 4px;">ห้องเรียนชีววิทยา | ปฏิบัติการกล้องจุลทรรศน์และออสโมซิสในเซลล์</div>
+          <div style="color: #94a3b8; font-size: 0.85rem; margin-top: 4px;">ห้องปฏิบัติการชีววิทยา | ปฏิบัติการกล้องจุลทรรศน์และออสโมซิสในเซลล์</div>
         </div>
         <button id="close-notebook-btn" class="close-btn">&times;</button>
       </div>
@@ -992,23 +656,24 @@
   <!-- AI Biology Teacher Dialogue Panel -->
   <div id="ai-dialogue-panel" class="hidden">
     <div class="ai-header">
-      <div style="display: flex; align-items: center; gap: 8px; font-weight: 700; color: #38bdf8;">
-        <span>🧑‍🔬</span> ดร.ไบโอ (AI อาจารย์ผู้ช่วยชีววิทยา)
-      </div>
-      <button id="close-ai-btn" class="close-btn">&times;</button>
+      <span class="ai-face">🧑‍🔬</span>
+      <div class="ai-name"><b>ดร.ไบโอ</b><small>อาจารย์ผู้ช่วยชีววิทยา</small></div>
+      <button id="close-ai-btn" class="ai-close" aria-label="ปิด">✕</button>
     </div>
     <div id="ai-reply-box" class="ai-reply-text">สวัสดีครับ! ต้องการคำแนะนำเรื่องไหน ถามผมได้เลยครับ</div>
     <div class="ai-chips">
       <button class="ai-chip-btn" data-q="แนะนำขั้นตอนต่อไป">🧭 ขั้นตอนต่อไป</button>
-      <button class="ai-chip-btn" data-q="วิธีใช้กล้องจุลทรรศน์">🔬 กล้องจุลทรรศน์</button>
-      <button class="ai-chip-btn" data-q="อธิบายหลักออสโมซิส">🧪 ออสโมซิส</button>
-      <button class="ai-chip-btn" data-q="การสังเคราะห์ด้วยแสง">🌿 สังเคราะห์แสง</button>
-      <button class="ai-chip-btn" data-q="วิธีตรวจหมู่เลือด">🩸 ตรวจหมู่เลือด</button>
-      <button class="ai-chip-btn" data-q="วิธีควบคุมใน VR">🥽 วิธีเล่น VR</button>
+      <button class="ai-chip-btn" data-q="วิธีใช้กล้องจุลทรรศน์">🔬 กล้อง</button>
+      <button class="ai-chip-btn" data-q="โครงสร้างดอกไม้">🌺 ดอกไม้</button>
+      <button class="ai-chip-btn" data-q="การไหลเวียนในหัวใจ">❤️ หัวใจ</button>
+      <button class="ai-chip-btn" data-q="วิธีสกัด DNA จากกล้วย">🧬 DNA</button>
+      <button class="ai-chip-btn" data-q="การทดลองปอดหมู">🫁 ปอดหมู</button>
+      <button class="ai-chip-btn" data-q="วิธีผ่ากบ">🐸 ผ่ากบ</button>
+      <button class="ai-chip-btn" data-q="วิธีควบคุมใน VR">🥽 VR</button>
     </div>
     <form id="ai-question-form" class="ai-input-row">
-      <input id="ai-question-input" type="text" placeholder="พิมพ์คำถามเกี่ยวกับการทดลองหรือชีววิทยา..." autocomplete="off">
-      <button type="submit" class="minimal-btn" style="background: #0284c7; color: #fff; border: none;">ถาม AI</button>
+      <input id="ai-question-input" type="text" placeholder="พิมพ์คำถาม..." autocomplete="off">
+      <button type="submit" class="ai-send">ถาม</button>
     </form>
   </div>
 
