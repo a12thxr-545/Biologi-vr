@@ -74,7 +74,7 @@ export class LungStation {
     this.group = new THREE.Group();
     this.group.position.copy(basePosition);
     scene.add(this.group);
-    this.isPlaced = true;
+    this.isPlaced = true; // false until the specimen is brought to the table
     this.interactiveObjects = [];
 
     this.condition = 'healthy';
@@ -96,6 +96,11 @@ export class LungStation {
     this.screen = stationScreen(this.group, 0.62, -0.36, -0.32);
     this.buildGrabbables();
     this.updateScreen();
+  }
+
+  setPlaced(placed) {
+    this.isPlaced = placed;
+    this.group.visible = placed;
   }
 
   addClick(object, data) {

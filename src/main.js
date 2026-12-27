@@ -4,12 +4,14 @@ import { VRButton } from './vrButton.js';
 import { ClassroomScene } from './labScene.js';
 import { RealLabRoom } from './realLabRoom.js';
 import { MicroscopeStation } from './microscopeStation.js';
+import { addStationButtons } from './vrStationButtons.js';
 import { FlowerStation } from './flowerStation.js';
 import { HeartStation } from './heartStation.js';
 import { DnaStation } from './dnaStation.js';
-import { LungStation } from './lungStation.js';
+import { LungStation, LUNG_CONDITIONS } from './lungStation.js';
 import { FrogStation } from './frogStation.js';
 import { HandsOn } from './handsOn.js';
+import { slide, isBlocked } from './collision.js';
 import { AIAvatar } from './aiAvatar.js';
 import { EquipmentSetupManager } from './equipmentSetup.js';
 import { VRModalPanels } from './vrPanels.js';
@@ -115,6 +117,10 @@ class BioVerseApp {
       document.body.classList.remove('microscope-mode');
       this.isLookingThroughEyepiece = false;
       this.cameraAnimation = null;
+      // Start the headset where the desktop player was standing
+      this.cameraDolly.position.set(this.playerPosition.x, 0, this.playerPosition.z);
+      this.handsOn?.putBack();
+      this.vrButtonRows?.forEach(row => (row.visible = true));
       this.setupManager?.attachHeldTo(this.vrControls?.grips?.right || this.camera, true);
       this.vrControls?.refreshAudioLabel();
       this.updateGuidanceBanner();
@@ -129,6 +135,15 @@ class BioVerseApp {
       this.labRoom?.setShadowMapSize(2048);
       this.refreshShadowsSoon(150);
       document.body.classList.remove('vr-session');
+      this.handsOn?.putBack();
+      this.vrButtonRows?.forEach(row => (row.visible = false));
+      // Hand the headset's spot back to the desktop camera and undo the dolly
+      const bounds = this.activeRoomBounds();
+      const head = this.camera.getWorldPosition(new THREE.Vector3());
+      this.playerPosition.set(THREE.MathUtils.clamp(head.x, -bounds.x, bounds.x), 0, THREE.MathUtils.clamp(head.z, -bounds.z, bounds.z));
+      this.cameraDolly.position.set(0, 0, 0);
+      this.cameraDolly.rotation.set(0, 0, 0);
+      this.updateCameraTransform();
       this.microStation?.exitVROcularView();
       this.vrPanels?.close();
       this.setClassroomWorldVisible(true);
@@ -155,6 +170,38 @@ class BioVerseApp {
         this.renderer.shadowMap.needsUpdate = true;
       }
     });
+  }
+
+  /** Pick the uncut frog up off the table, to carry back to its tank. */
+  takeFrogBack() {
+    if (this.frogStation.cutStarted) {
+      fx.label(this.frogStation.basePosition.clone().add(new THREE.Vector3(0, 0.5, 0)), 'เริ่มผ่าแล้ว คืนกบไม่ได้', '#b45309', 0.7);
+      return;
+    }
+    this.handsOn?.putBack();
+    if (this.setupManager.takeBack('frog')) this.updateGuidanceBanner();
+    this.refreshShadowsSoon();
+  }
+
+  /** What the HTML panel offers, as buttons on the tables for headset players. */
+  buildVRStationButtons() {
+    const again = st => ['🔄 เริ่มใหม่', () => st.reset()];
+    const frog = this.frogStation;
+    const lungs = this.lungStation;
+    return [
+      ...[this.flowerStation, this.heartStation, this.dnaStation].map(st => addStationButtons(st, [again(st)])),
+      addStationButtons(frog, [
+        again(frog),
+        ['🐸 หยิบคืน', () => this.takeFrogBack()],
+        ['🏷️ ป้ายชื่อ', () => frog.toggleLabels()],
+        ['❓ ทายอวัยวะ', () => (frog.quiz ? frog.endQuiz() : frog.startQuiz())]
+      ]),
+      addStationButtons(lungs, [
+        ...Object.entries(LUNG_CONDITIONS).map(([id, c]) => [c.label, () => lungs.setCondition(id)]),
+        ['หายใจอัตโนมัติ', () => lungs.toggleAuto()],
+        ['ดูถุงลม', () => lungs.toggleAirways()]
+      ])
+    ];
   }
 
   updateCameraTransform() {
@@ -194,12 +241,16 @@ class BioVerseApp {
       microscope: this.microStation,
       flower: this.flowerStation,
       heart: this.heartStation,
-      dna: this.dnaStation
+      dna: this.dnaStation,
+      lungs: this.lungStation,
+      frog: this.frogStation
     });
     this.setupManager.attachHeldTo(this.camera, false);
 
     // 8. 3D VR Modal Panels (Lab Notebook & Quiz triggered from VR Joystick Menu)
     this.vrPanels = new VRModalPanels(this.scene, this.camera);
+
+    this.vrButtonRows = this.buildVRStationButtons();
 
     // Collect in-world interactables per room. Only the active room's list
     // is raycast, so hidden rooms cost nothing and cannot be clicked through.
@@ -258,8 +309,8 @@ class BioVerseApp {
     [this.flowerStation, this.heartStation, this.dnaStation].forEach(st => {
       if (st) st.group.visible = inClassroom && st.isPlaced;
     });
-    if (this.lungStation) this.lungStation.group.visible = inClassroom;
-    if (this.frogStation) this.frogStation.group.visible = inClassroom;
+    if (this.lungStation) this.lungStation.group.visible = inClassroom && this.lungStation.isPlaced;
+    if (this.frogStation) this.frogStation.group.visible = inClassroom && this.frogStation.isPlaced;
 
     if (visible) {
       this.updateGuidanceBanner(inLab
@@ -325,6 +376,7 @@ class BioVerseApp {
   initControls() {
     // WebXR Controllers with locomotion and cameraDolly
     this.vrControls = new VRControlsManager(this.renderer, this.scene, this.camera, this.cameraDolly);
+    this.vrControls.isFloorBlocked = point => isBlocked(this.activeRoom, point.x, point.z);
     this.vrControls.onControllerGripConnected = (hand, grip) => {
       if (hand === 'left') this.microStation.attachVROcularMenu(grip);
       if (hand === 'right' && this.renderer.xr.isPresenting) {
@@ -523,8 +575,20 @@ class BioVerseApp {
     // state), so schedule one static shadow re-bake.
     this.refreshShadowsSoon();
 
+    if (data.stationButton) {
+      sound.playClick();
+      data.stationButton();
+      return;
+    }
+
     // 0. VR Modal Panels (Quiz / Lab Notebook opened from VR Joystick Menu)
     if (data.vrModalAction && this.vrPanels?.handleClick(obj)) {
+      return;
+    }
+
+    // 0.4 Frog tank and specimen fridge
+    if (this.setupManager.cabinets.handleClick(obj)) {
+      this.updateGuidanceBanner();
       return;
     }
 
@@ -709,11 +773,8 @@ class BioVerseApp {
     const classroomLayout = document.getElementById('classroom-layout');
     if (ocularMask) {
       if (this.isLookingThroughEyepiece) {
-        this.updateEyepieceHUD();
-        const oCanvas = document.getElementById('eyepiece-canvas');
-        if (oCanvas && this.microStation.displayCanvas) {
-          oCanvas.getContext('2d').drawImage(this.microStation.displayCanvas, 0, 0, oCanvas.width, oCanvas.height);
-        }
+        this.microStation.updateMicroscopeDisplay();
+        this.copyEyepieceView();
         this.syncEyepieceControls();
         this.ocularTimeout = setTimeout(() => {
           document.body.classList.add('microscope-mode');
@@ -726,6 +787,17 @@ class BioVerseApp {
         ocularMask.classList.add('hidden');
       }
     }
+  }
+
+  /** Put the latest specimen picture and readings on the eyepiece screen. */
+  copyEyepieceView() {
+    const micro = this.microStation;
+    micro.flushDisplay();
+    if (this.eyepieceVersion === micro.version) return;
+    this.eyepieceVersion = micro.version;
+    const canvas = document.getElementById('eyepiece-canvas');
+    canvas?.getContext('2d').drawImage(micro.displayCanvas, 0, 0, canvas.width, canvas.height);
+    this.updateEyepieceHUD();
   }
 
   updateEyepieceHUD() {
@@ -1218,6 +1290,20 @@ class BioVerseApp {
       : { x: 7.0, z: 7.0 };
   }
 
+  /** Undo whatever part of a thumbstick step would carry the head into furniture. */
+  blockVRWalk(from) {
+    const dolly = this.cameraDolly.position;
+    const dx = dolly.x - from.x;
+    const dz = dolly.z - from.z;
+    if (!dx && !dz) return;
+    const head = this.camera.getWorldPosition(new THREE.Vector3());
+    const x = head.x - dx;
+    const z = head.z - dz;
+    const step = slide(this.activeRoom, x, z, head.x, head.z);
+    dolly.x += step.x - head.x;
+    dolly.z += step.z - head.z;
+  }
+
   updateDesktopWalking(delta) {
     if (this.renderer.xr.isPresenting || this.isLookingThroughEyepiece) return;
 
@@ -1247,8 +1333,10 @@ class BioVerseApp {
         moveX = (moveX / len) * speed;
         moveZ = (moveZ / len) * speed;
 
-        this.playerPosition.x += moveX;
-        this.playerPosition.z += moveZ;
+        const step = slide(this.activeRoom, this.playerPosition.x, this.playerPosition.z,
+          this.playerPosition.x + moveX, this.playerPosition.z + moveZ);
+        this.playerPosition.x = step.x;
+        this.playerPosition.z = step.z;
 
         // Keep inside the boundaries of the room we are currently in.
         const bounds = this.activeRoomBounds();
@@ -1381,7 +1469,9 @@ class BioVerseApp {
           const teleportFloor = this.activeRoom === 'lab'
             ? this.labRoom?.floor
             : this.classroomScene?.floor;
+          const from = this.cameraDolly.position.clone();
           this.vrControls.update(delta, this.interactiveObjects, teleportFloor);
+          this.blockVRWalk(from);
           // vrControls clamps to the original room; tighten it for the lab.
           if (this.activeRoom === 'lab') {
             const bounds = this.activeRoomBounds();
@@ -1401,6 +1491,7 @@ class BioVerseApp {
       this.dnaStation.update(time, delta);
       this.lungStation.update(time, delta);
       this.frogStation.update(time, delta);
+      this.setupManager.cabinets.update(delta);
       this.handsOn?.update();
 
       this.camera.getWorldPosition(this._playerWorldPos);
@@ -1413,12 +1504,7 @@ class BioVerseApp {
 
       // Mirror live specimen projection into eyepiece view canvas (desktop only)
       if (!isVR && this.isLookingThroughEyepiece) {
-        this.updateEyepieceHUD();
-        const oCanvas = document.getElementById('eyepiece-canvas');
-        if (oCanvas && this.microStation.displayCanvas) {
-          const octx = oCanvas.getContext('2d');
-          octx.drawImage(this.microStation.displayCanvas, 0, 0, oCanvas.width, oCanvas.height);
-        }
+        this.copyEyepieceView();
         if (Math.abs(this.microStation.focusValue - 50) < 3) {
           labQuest.completeTask('focus');
         }
@@ -1427,7 +1513,10 @@ class BioVerseApp {
         }
       }
 
-      this.renderer.render(this.scene, this.camera);
+      // The eyepiece screen covers the whole room, so drawing it would be wasted
+      if (isVR || !document.body.classList.contains('microscope-mode')) {
+        this.renderer.render(this.scene, this.camera);
+      }
     });
   }
 }

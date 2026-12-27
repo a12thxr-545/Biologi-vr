@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { SpecimenCabinets, liveFrog, lungsOnTray } from './specimenCabinets.js';
+import { fx } from './effects.js';
 import { compact } from './models/compact.js';
 import { sound } from './audio.js';
 import { addContactShadow } from './visualRealism.js';
@@ -42,20 +44,42 @@ export const EQUIPMENT_ITEMS = {
     dropPos: new THREE.Vector3(2.2, 0.815, 1.8),
     supplyOffset: new THREE.Vector3(0.72, 0.04, 0),
     color: 0x6366f1
+  },
+  // Specimens are fetched from the cabinets at the back, not the supply bench
+  lungs: {
+    id: 'lungs',
+    nameTh: 'ปอดหมู (Pig Lungs)',
+    targetDeskName: 'โต๊ะหลังซ้าย',
+    from: 'ตู้เย็นเก็บตัวอย่างที่ผนังหลังด้านซ้าย',
+    cabinet: true,
+    dropPos: new THREE.Vector3(-2.2, 0.815, 5.2),
+    color: 0xf472b6
+  },
+  frog: {
+    id: 'frog',
+    nameTh: 'กบ (Frog)',
+    targetDeskName: 'โต๊ะหลังขวา',
+    from: 'ตู้เลี้ยงกบที่ผนังหลังด้านขวา',
+    cabinet: true,
+    dropPos: new THREE.Vector3(2.2, 0.815, 5.2),
+    color: 0x4ade80
   }
 };
+export const EQUIPMENT_COUNT = Object.keys(EQUIPMENT_ITEMS).length;
 
 export class EquipmentSetupManager {
   constructor(scene, stations) {
     this.scene = scene;
-    this.stations = stations; // { microscope, flower, heart, dna }
+    this.stations = stations; // keyed like EQUIPMENT_ITEMS
 
     this.heldItemId = null;
     this.placed = {
       microscope: false,
       flower: false,
       heart: false,
-      dna: false
+      dna: false,
+      lungs: false,
+      frog: false
     };
 
     this.interactiveObjects = [];
@@ -73,6 +97,7 @@ export class EquipmentSetupManager {
     this.benchPos = new THREE.Vector3(2.4, 0.78, -5.6);
 
     this.buildSupplyBench();
+    this.cabinets = new SpecimenCabinets(this);
     this.buildDropZones();
     this.buildHeldPreviews();
 
@@ -115,7 +140,7 @@ export class EquipmentSetupManager {
     bench.add(sign);
 
     // Pickup Slots for each equipment
-    Object.values(EQUIPMENT_ITEMS).forEach(item => {
+    Object.values(EQUIPMENT_ITEMS).filter(item => !item.cabinet).forEach(item => {
       const slot = new THREE.Group();
       slot.position.copy(item.supplyOffset);
 
@@ -174,7 +199,13 @@ export class EquipmentSetupManager {
   createEquipmentPreviewMesh(id, colorHex) {
     const g = new THREE.Group();
 
-    if (id === 'microscope') {
+    if (id === 'frog') {
+      const frog = liveFrog();
+      frog.scale.setScalar(1.6);
+      g.add(frog);
+    } else if (id === 'lungs') {
+      g.add(lungsOnTray());
+    } else if (id === 'microscope') {
       const black = mat(0x1b2027, 0.32, 0.4);
       put(g, rbox(0.17, 0.032, 0.22, 0.014, 3), enamel(), 0, 0.018, 0);
       put(g, tube([[0, 0.025, -0.07], [0, 0.14, -0.095], [0, 0.24, -0.07], [0, 0.27, -0.01]], 0.022, 24, 12), enamel());
@@ -258,7 +289,7 @@ export class EquipmentSetupManager {
       ctx.fillText(`📍 จุดวาง: ${item.nameTh}`, 256, 56, 480);
       ctx.fillStyle = '#e2e8f0';
       ctx.font = '22px sans-serif';
-      ctx.fillText('หยิบอุปกรณ์จากโต๊ะเตรียมด้านหน้าขวาแล้วคลิกวางที่นี่', 256, 102, 480);
+      ctx.fillText(item.cabinet ? `ไปที่${item.from} แล้วนำมาวางที่นี่` : 'หยิบอุปกรณ์จากโต๊ะเตรียมด้านหน้าขวาแล้วคลิกวางที่นี่', 256, 102, 480);
 
       const board = new THREE.Mesh(
         new THREE.PlaneGeometry(0.92, 0.25),
@@ -345,10 +376,34 @@ export class EquipmentSetupManager {
     return true;
   }
 
+  /** Lift an item back off its table into the player's hand. */
+  takeBack(equipmentId) {
+    if (!this.placed[equipmentId]) return false;
+    this.placed[equipmentId] = false;
+    this.stations[equipmentId].reset();
+    this.stations[equipmentId].setPlaced(false);
+    this.dropZones[equipmentId].group.visible = true;
+    return this.pickUp(equipmentId);
+  }
+
+  /** Empty the hand, leaving the item back where it is fetched from. */
+  releaseHeld() {
+    const id = this.heldItemId;
+    if (!id) return;
+    this.heldItemId = null;
+    this.heldContainer.visible = false;
+    Object.values(this.heldModels).forEach(m => (m.visible = false));
+    if (this.supplyMeshes[id]) this.supplyMeshes[id].visible = true;
+    Object.values(this.dropZones).forEach(dz => {
+      dz.fill.material.opacity = 0.22;
+      dz.ring.scale.setScalar(1.0);
+    });
+  }
+
   tryPlace(targetId) {
     if (!this.heldItemId) {
       sound.playMechanicalKnob();
-      return { ok: false, reason: 'empty', message: 'คุณยังไม่ได้หยิบอุปกรณ์! เดินไปหยิบจาก "โต๊ะเบิกอุปกรณ์" ด้านหน้าขวาก่อนครับ' };
+      return { ok: false, reason: 'empty', message: `คุณยังไม่ได้หยิบอุปกรณ์! เดินไปหยิบจาก ${EQUIPMENT_ITEMS[targetId].from || 'โต๊ะเบิกอุปกรณ์ด้านหน้าขวา'} ก่อนครับ` };
     }
     if (this.heldItemId !== targetId) {
       const heldItem = EQUIPMENT_ITEMS[this.heldItemId];
@@ -382,6 +437,9 @@ export class EquipmentSetupManager {
     });
 
     sound.playAtpSparkle();
+    if (placedId === 'frog') {
+      fx.label(EQUIPMENT_ITEMS.frog.dropPos.clone().add(new THREE.Vector3(0, 0.5, 0)), 'ทำให้กบสลบแล้ว พร้อมผ่าศึกษา', '#0f7b6c', 0.8);
+    }
     return { ok: true, placedId, message: this.getGuidanceText() };
   }
 
@@ -390,23 +448,24 @@ export class EquipmentSetupManager {
   }
 
   isAllPlaced() {
-    return this.getPlacedCount() === 4;
+    return this.getPlacedCount() === EQUIPMENT_COUNT;
   }
 
   getGuidanceText() {
     if (this.heldItemId) {
       const item = EQUIPMENT_ITEMS[this.heldItemId];
-      return `✋ กำลังถือ: ${item.nameTh} ➔ เดินไปวางที่ ${item.targetDeskName}`;
+      const back = this.heldItemId === 'frog' ? ' (หรือเปิดฝาตู้แล้วคลิกในตู้เพื่อปล่อยคืน)' : '';
+      return `✋ กำลังถือ: ${item.nameTh} ➔ เดินไปวางที่ ${item.targetDeskName}${back}`;
     }
 
     const remaining = Object.values(EQUIPMENT_ITEMS).filter(item => !this.placed[item.id]);
     if (remaining.length > 0) {
       const next = remaining[0];
       const count = this.getPlacedCount();
-      return `🧰 เตรียมอุปกรณ์ (${count}/4): เดินไปหยิบ "${next.nameTh}" ที่โต๊ะเบิกอุปกรณ์ด้านหน้าขวา แล้วนำไปวางที่ ${next.targetDeskName}`;
+      return `🧰 เตรียมอุปกรณ์ (${count}/${EQUIPMENT_COUNT}): เดินไปหยิบ "${next.nameTh}" ที่${next.from || 'โต๊ะเบิกอุปกรณ์ด้านหน้าขวา'} แล้วนำไปวางที่ ${next.targetDeskName}`;
     }
 
-    return '✅ จัดเตรียมอุปกรณ์ครบทั้ง 4 สถานีแล้ว! ทดลองใช้งานทุกโต๊ะ หรือคลิก ดร.ไบโอ เพื่อขอคำแนะนำได้เลย';
+    return `✅ จัดเตรียมอุปกรณ์ครบทั้ง ${EQUIPMENT_COUNT} สถานีแล้ว! ทดลองใช้งานทุกโต๊ะ หรือคลิก ดร.ไบโอ เพื่อขอคำแนะนำได้เลย`;
   }
 
   setVisible(visible) {

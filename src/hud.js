@@ -1,3 +1,4 @@
+import { EQUIPMENT_ITEMS, EQUIPMENT_COUNT } from './equipmentSetup.js';
 import { labQuest } from './labQuest.js';
 import { BIOLOGY_DATA } from './quizData.js';
 import { LUNG_CONDITIONS } from './lungStation.js';
@@ -130,12 +131,12 @@ export class MissionHUD {
     return `<button class="act${on ? ' on' : ''}${primary ? ' primary' : ''}" data-act="${i}"${key}${disabled ? ' disabled' : ''}>${label}</button>`;
   }
 
-  goTo(x, z, pitch = -0.42, eye = 1.65) {
+  goTo(x, z, pitch = -0.42, eye = 1.65, yaw = 0) {
     const app = this.app;
     app.handsOn?.putBack();
     app.playerPosition.set(x, 0, z);
     app.playerEyeHeight = eye;
-    app.yaw = 0;
+    app.yaw = yaw;
     app.pitch = pitch;
     app.cameraAnimation = null;
     app.updateCameraTransform();
@@ -183,9 +184,18 @@ export class MissionHUD {
   setup(info) {
     const manager = this.app.setupManager;
     const holding = manager.heldItemId;
-    return `<h3>ยังไม่ได้ตั้งอุปกรณ์</h3>
-      <p>หยิบ${info.icon} จากโต๊ะเบิกด้านหน้าขวา แล้วนำไปวางบนจุดสีฟ้าของโต๊ะ (${manager.getPlacedCount()}/4)</p>
-      <div class="row" style="margin-top:10px">${this.button(holding ? 'กลับไปดูโต๊ะเบิก' : 'ไปที่โต๊ะเบิกอุปกรณ์', () => this.goTo(2.4, -3.9, -0.45), { primary: true })}</div>`;
+    const item = EQUIPMENT_ITEMS[info.id];
+    const count = `(${manager.getPlacedCount()}/${EQUIPMENT_COUNT})`;
+    const how = item.cabinet
+      ? `${info.id === 'frog' ? 'เปิดฝาตู้แล้วจับกบ' : 'เปิดตู้เย็นแล้วหยิบปอดหมู'} จาก${item.from} แล้วนำไปวางบนจุดวางที่โต๊ะ`
+      : `หยิบ${info.icon} จากโต๊ะเบิกด้านหน้าขวา แล้วนำไปวางบนจุดวางที่โต๊ะ`;
+    // Stand in front of wherever the thing is fetched from
+    const spot = { frog: [3.3, 6.1, Math.PI, -0.5], lungs: [-3.3, 6.05, Math.PI, -0.4] }[info.id];
+    const label = info.id === 'frog' ? 'ไปที่ตู้กบ' : info.id === 'lungs' ? 'ไปที่ตู้เย็น' : 'ไปที่โต๊ะเบิกอุปกรณ์';
+    const go = () => (spot ? this.goTo(spot[0], spot[1], spot[3], 1.65, spot[2]) : this.goTo(2.4, -3.9, -0.45));
+    return `<h3>${item.cabinet ? 'ยังไม่ได้นำตัวอย่างมา' : 'ยังไม่ได้ตั้งอุปกรณ์'}</h3>
+      <p>${how} ${count}</p>
+      <div class="row" style="margin-top:10px">${this.button(holding === info.id ? 'ถืออยู่: เดินไปวางที่โต๊ะ' : label, go, { primary: true, disabled: holding === info.id })}</div>`;
   }
 
   microscope(st) {
@@ -269,7 +279,8 @@ export class MissionHUD {
         <div class="progress"><i style="width:${Math.round(st.progress * 100)}%"></i></div>
         <p><b>ขั้นที่ ${st.step + 1}/6: ${FROG_STEPS[st.step]}</b></p>
         <div class="note">${FROG_HELP[st.step]}</div>
-        <div class="row" style="margin-top:10px">${this.button('เริ่มใหม่', () => this.resetFrog(st))}</div>
+        <div class="row" style="margin-top:10px">${this.button('เริ่มใหม่', () => this.resetFrog(st))}
+          ${st.cutStarted ? '' : this.button('🐸 หยิบกบคืน', () => this.app.takeFrogBack())}</div>
         <p style="margin-top:8px">คลิกซ้ำเร็ว ๆ เพื่อวางเครื่องมือ · Esc หรือคลิกขวาเพื่อเก็บเข้าที่</p>`;
     }
     if (st.quiz) {

@@ -580,7 +580,10 @@ export class VRControlsManager {
       // Check floor for teleportation ONLY while holding Grip (squeeze)
       if (controller.userData.isSqueezing && floorMesh) {
         const floorHits = this.raycaster.intersectObject(floorMesh, false);
-        if (floorHits.length > 0 && floorHits[0].distance < 12) {
+        const free = floorHits.length > 0 && !this.isFloorBlocked?.(floorHits[0].point);
+        // Aiming somewhere you cannot stand forgets the last good spot
+        if (!free) controller.userData.floorHitPoint = null;
+        if (free && floorHits[0].distance < 12) {
           const hit = floorHits[0];
           controller.userData.floorHitPoint = hit.point.clone();
           this.teleportReticle.position.set(hit.point.x, hit.point.y + 0.01, hit.point.z);

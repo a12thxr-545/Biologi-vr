@@ -85,13 +85,13 @@ export function onion(ctx, w, h, mag, stain, stainId, pan) {
 
     const x = shift + c * cw;
     const y = r * ch;
-    grains(ctx, x + cw / 2, y + ch / 2, cw * 0.42, ch * 0.34, seed, 26, 'rgba(120, 112, 60, 0.22)', 1.4 * s);
+    grains(ctx, x + cw / 2, y + ch / 2, cw * 0.42, ch * 0.34, seed, mag < 10 ? 8 : 26, 'rgba(120, 112, 60, 0.22)', 1.4 * s);
     const nx = x + cw * (0.18 + rand(seed, 1) * 0.64);
     const ny = y + ch * (0.3 + rand(seed, 2) * 0.4);
     ctx.fillStyle = nucleusInk(stainId, stain.nucleusVisibility * 0.85);
     blob(ctx, nx, ny, 13 * s, 10 * s, seed, 0.08);
     ctx.fill();
-    grains(ctx, nx, ny, 9 * s, 7 * s, seed + 5, mag >= 40 ? 18 : 8, nucleusInk(stainId, stain.nucleusVisibility), 1.2 * s);
+    grains(ctx, nx, ny, 9 * s, 7 * s, seed + 5, mag >= 40 ? 18 : mag < 10 ? 3 : 8, nucleusInk(stainId, stain.nucleusVisibility), 1.2 * s);
   });
 }
 
@@ -123,15 +123,32 @@ export function cheek(ctx, w, h, mag, stain, stainId, pan) {
   });
 }
 
+const CELL_SPRITE = 128;
+let redCells = null;
+
+function redCellSprites() {
+  return (redCells ||= [11, 37, 59, 83, 101, 131].map(seed => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = CELL_SPRITE;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const mid = CELL_SPRITE / 2;
+    const R = mid * 0.92;
+    const g = ctx.createRadialGradient(mid, mid, 0, mid, mid, R);
+    g.addColorStop(0, 'rgba(252, 215, 214, 0.9)');
+    g.addColorStop(0.35, 'rgba(235, 145, 148, 0.92)');
+    g.addColorStop(0.72, 'rgba(196, 66, 86, 0.95)');
+    g.addColorStop(1, 'rgba(160, 48, 72, 0.9)');
+    ctx.fillStyle = g;
+    blob(ctx, mid, mid, R, R * (0.9 + rand(seed, 5) * 0.1), seed, 0.04, 12);
+    ctx.fill();
+    return canvas;
+  }));
+}
+
 function redCell(ctx, x, y, R, seed) {
-  const g = ctx.createRadialGradient(x, y, 0, x, y, R);
-  g.addColorStop(0, 'rgba(252, 215, 214, 0.9)');
-  g.addColorStop(0.35, 'rgba(235, 145, 148, 0.92)');
-  g.addColorStop(0.72, 'rgba(196, 66, 86, 0.95)');
-  g.addColorStop(1, 'rgba(160, 48, 72, 0.9)');
-  ctx.fillStyle = g;
-  blob(ctx, x, y, R, R * (0.9 + rand(seed, 5) * 0.1), seed, 0.04, 12);
-  ctx.fill();
+  const sprites = redCellSprites();
+  const size = (R * 2) / 0.92;
+  ctx.drawImage(sprites[Math.floor(rand(seed, 8) * sprites.length)], x - size / 2, y - size / 2, size, size);
 }
 
 export function blood(ctx, w, h, mag, stain, stainId, pan) {

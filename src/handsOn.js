@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fx } from './effects.js';
 
 // Where a carried tool sits in front of the camera, unless the item says otherwise
 const VIEW = { pos: [0.1, -0.1, -0.34], rot: [0.3, 0.35, 0] };
@@ -11,13 +12,18 @@ const VIEW = { pos: [0.1, -0.1, -0.34], rot: [0.3, 0.35, 0] };
  * that plane in station space.
  *
  * `sticky` items are tools: one click puts them in the hand, where they follow
- * the pointer (hold). Pressing and holding uses them (press, move, release),
- * a quick click sets them down (place), and Esc or right-click returns them
- * (putBack). With a mouse it plays like a first-person game: the mouse looks
+ * the pointer (hold). Pressing and holding uses them (press, move, release).
+ * A quick click sets them down only where they belong: the spot they started
+ * on, marked by a frame (putBack), or a target the item itself `accepts`
+ * (place). Anywhere else they stay in the hand. Esc or right-click also
+ * returns them. With a mouse it plays like a first-person game: the mouse looks
  * around, the tool is carried in front of you, and pressing brings it to
- * whatever the crosshair points at.
+ * whatever the crosshair points at. Dragging a part turns the view too.
  */
 const QUICK_CLICK_MS = 300;
+// A laser held at arm's length shakes far more than a mouse does
+const STILL = { mouse: 0.012, controller: 0.06 };
+const VR_REACH = 2.6; // m from the table's centre to the headset
 export class HandsOn {
   constructor(app, stations) {
     this.app = app;
@@ -29,9 +35,15 @@ export class HandsOn {
     this.ndc = new THREE.Vector2();
     this.plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     this.point = new THREE.Vector3();
+    // Frame on the table showing where the tool in hand may be set down
+    this.homes = new Map();
+    this.spot = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0x22c55e, side: THREE.DoubleSide }));
+    this.spot.raycast = () => {};
+    this.spot.visible = false;
+    app.scene.add(this.spot);
     this.hud = document.createElement('div');
     this.hud.id = 'hold-hint';
-    this.hud.textContent = 'ขยับเมาส์เพื่อมอง · กดค้างเพื่อใช้ · คลิกสั้น ๆ เพื่อวาง · Esc เก็บเข้าที่';
+    this.hud.textContent = 'ขยับเมาส์เพื่อมอง · กดค้างเพื่อใช้ · คลิกที่กรอบเขียวเพื่อวาง · Esc เก็บเข้าที่';
     document.body.appendChild(this.hud);
 
     const canvas = app.renderer.domElement;
@@ -39,7 +51,6 @@ export class HandsOn {
     // Capture on window so a grab wins over look-around and click handling
     window.addEventListener('pointerdown', e => this.onDown(e), true);
     window.addEventListener('pointermove', e => this.onMove(e), true);
-    window.addEventListener('mousemove', e => this.onMouse(e), true);
     ['pointerup', 'pointercancel'].forEach(type => window.addEventListener(type, () => this.onUp(), true));
     window.addEventListener('keydown', e => e.code === 'Escape' && this.putBack());
     window.addEventListener('contextmenu', e => {
@@ -62,14 +73,26 @@ export class HandsOn {
           if (this.held.controller === controller) this.startPress(this.controllerRay(controller));
           return;
         }
+        // Menus and the eyepiece view come first; never grab through them
+        if (app.vrPanels?.isOpen || app.microStation.vrOcularMode) return;
         const found = this.find(this.controllerRay(controller), 10);
-        if (found) this.begin(found, { controller });
+        if (!found || this.distanceTo(found.station) > VR_REACH) return;
+        this.begin(found, { controller });
+        if (found.item.sticky) fx.label(found.station.group.localToWorld(new THREE.Vector3(0, 0.3, -0.4)), 'กดค้าง = ใช้ · กดสั้นที่กรอบเขียว = วาง', '#132033', 0.6);
       });
+      // Grip hangs the tool back where it belongs
+      controller.addEventListener('squeezestart', () => this.putBack());
       // `select` fires just before this, so clicks stay suppressed during a grab
       controller.addEventListener('selectend', () => {
         if ((this.drag || this.held)?.controller === controller) this.onUp();
       });
     });
+  }
+
+  /** How far the player's head is from a station, along the floor. */
+  distanceTo(station) {
+    const head = this.app.camera.getWorldPosition(new THREE.Vector3());
+    return Math.hypot(head.x - station.basePosition.x, head.z - station.basePosition.z);
   }
 
   get busy() {
@@ -119,6 +142,7 @@ export class HandsOn {
     if (found.item.sticky) {
       this.held = grab;
       this.held.last = p;
+      this.showSpot(found);
       found.item.pick?.();
       if (extra.mouse) this.startFollow(extra, p);
       found.item.hold(p);
@@ -128,6 +152,31 @@ export class HandsOn {
     this.drag.first = p;
     this.drag.last = p;
     this.drag.item.start?.(p);
+  }
+
+  /** Where a tool rests before it is first picked up is where it goes back. */
+  showSpot({ station, item: { object } }) {
+    if (!this.homes.has(object)) {
+      object.updateWorldMatrix(true, true);
+      this.homes.set(object, new THREE.Box3().setFromObject(object).expandByScalar(0.02));
+    }
+    const { min, max } = this.homes.get(object);
+    const x = (max.x - min.x) / 2;
+    const z = (max.z - min.z) / 2;
+    const rect = (path, hx, hz) => {
+      path.moveTo(-hx, -hz);
+      path.lineTo(hx, -hz);
+      path.lineTo(hx, hz);
+      path.lineTo(-hx, hz);
+      return path;
+    };
+    const frame = rect(new THREE.Shape(), x, z);
+    frame.holes.push(rect(new THREE.Path(), x - 0.007, z - 0.007));
+    this.spot.geometry.dispose();
+    this.spot.geometry = new THREE.ShapeGeometry(frame).rotateX(Math.PI / 2);
+    // Never let it sink into the tray that covers the table
+    const y = Math.max(min.y + 0.026, station.group.position.y + 0.032);
+    this.spot.position.set((min.x + max.x) / 2, y, (min.z + max.z) / 2);
   }
 
   startFollow(extra, p) {
@@ -204,6 +253,7 @@ export class HandsOn {
     this.app.renderer.domElement.style.cursor = '';
     item.object.quaternion.identity();
     item.putBack();
+    this.spot.visible = false;
     this.endFollow(follow);
   }
 
@@ -253,12 +303,13 @@ export class HandsOn {
     const active = this.drag || this.held;
     if (active && !active.controller) {
       e.stopImmediatePropagation();
-      if (this.app.isPointerLocked) return; // handled by the mouse deltas
-      const follow = active.follow;
-      if (follow) {
-        this.look(e.clientX - follow.x, e.clientY - follow.y);
-        follow.x = e.clientX;
-        follow.y = e.clientY;
+      if (this.app.isPointerLocked) return; // the normal mouse look turns the view
+      // With a mouse the view follows the work, both for tools and for dragged parts
+      const last = active.follow || (active.mouse && active);
+      if (last) {
+        this.look(e.clientX - last.x, e.clientY - last.y);
+        last.x = e.clientX;
+        last.y = e.clientY;
         return;
       }
       this.setPointer(e);
@@ -269,35 +320,36 @@ export class HandsOn {
     }
   }
 
-  /** While the mouse is captured, move a virtual cursor instead of the view. */
-  onMouse(e) {
-    const active = this.drag || this.held;
-    if (!active || active.controller || !this.app.isPointerLocked) return;
-    if (active.follow) return; // the normal mouse look takes it from here
-    e.stopImmediatePropagation();
-    this.ndc.x = THREE.MathUtils.clamp(this.ndc.x + (e.movementX * 2) / window.innerWidth, -1, 1);
-    this.ndc.y = THREE.MathUtils.clamp(this.ndc.y - (e.movementY * 2) / window.innerHeight, -1, 1);
-    this.follow(this.screenRay());
-  }
-
   onUp() {
     if (this.drag) return this.drop();
     // The release that picked a tool up does nothing
     if (!this.held || !this.press) return;
     const { item, last, follow } = this.held;
-    const quick = performance.now() - this.press.at < QUICK_CLICK_MS && this.press.moved < 0.012;
+    const still = this.held.controller ? STILL.controller : STILL.mouse;
+    const quick = performance.now() - this.press.at < QUICK_CLICK_MS && this.press.moved < still;
     this.press = null;
     item.release?.();
     if (quick) {
-      this.held = null;
-      this.app.renderer.domElement.style.cursor = '';
-      item.object.quaternion.identity();
-      item.place(last);
-      this.endFollow(follow);
-      this.app.refreshShadowsSoon();
-    } else if (!follow) {
-      item.hold(last);
+      const target = item.accepts?.(last);
+      // Carried with the mouse, it goes where the crosshair is, not the cursor
+      if (follow) this.ndc.set(0, 0);
+      const ray = this.held.controller ? this.controllerRay(this.held.controller) : this.screenRay();
+      if (target || ray.ray.intersectsBox(this.homes.get(item.object))) {
+        this.held = null;
+        this.spot.visible = false;
+        this.app.renderer.domElement.style.cursor = '';
+        item.object.quaternion.identity();
+        if (target) item.place(last);
+        else item.putBack();
+        this.endFollow(follow);
+        this.app.refreshShadowsSoon();
+        return;
+      }
+      const above = this.spot.position.clone();
+      above.y += 0.24;
+      fx.label(above, 'วางได้ที่กรอบสีเขียวเท่านั้น', '#b45309', 0.45);
     }
+    if (!follow) item.hold(last);
   }
 
   drop() {
@@ -312,12 +364,23 @@ export class HandsOn {
   update() {
     // Walking away from the table hangs the tool back up
     if (this.held) {
-      const { x, z } = this.held.station.basePosition;
-      const away = Math.hypot(this.app.playerPosition.x - x, this.app.playerPosition.z - z) > 2;
+      const away = this.distanceTo(this.held.station) > (this.held.controller ? VR_REACH + 0.4 : 2);
       if (away || this.app.activeRoom !== 'classroom' || this.app.isLookingThroughEyepiece) this.putBack();
     }
     if (this.held?.follow) this.aim();
+    // A dragged part keeps its place on screen while the view turns with it
+    if (this.drag?.mouse) {
+      this.app.camera.updateMatrixWorld();
+      this.follow(this.screenRay());
+    }
+    // Hidden while working, so nothing sits over the job
+    this.spot.visible = Boolean(this.held) && !this.press;
     const active = this.drag || this.held;
-    if (active?.controller) this.follow(this.controllerRay(active.controller));
+    if (active?.controller) {
+      this.follow(this.controllerRay(active.controller));
+      // The "press Trigger" tooltip would sit on top of the work
+      const tip = this.app.vrControls?.hoverTooltipMesh;
+      if (tip) tip.visible = false;
+    }
   }
 }

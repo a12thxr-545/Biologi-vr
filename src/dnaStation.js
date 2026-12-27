@@ -115,7 +115,6 @@ export class DnaStation extends BenchStation {
       home: BOWL.toArray(),
       height: 0.25,
       upright: true,
-      returns: true,
       lift: 0.02,
       lean: -1.3,
       surface: () => 0.3,
@@ -133,7 +132,7 @@ export class DnaStation extends BenchStation {
 
     this.tool({
       name: 'สาก',
-      home: [0.3, 0.03, 0.06],
+      home: [0.24, 0.03, 0.17], // clear of the line to the beaker behind
       height: 0.09,
       upright: true,
       enabled: () => !this.done,
@@ -154,7 +153,6 @@ export class DnaStation extends BenchStation {
         home,
         height,
         upright: true,
-        returns: true,
         enabled: () => !this.done,
         lift: 0,
         lean: 1.7,
@@ -177,7 +175,7 @@ export class DnaStation extends BenchStation {
 
     this.rod = this.tool({
       name: 'แท่งแก้ว',
-      home: [0.42, 0.03, 0.14],
+      home: [0.6, 0.03, 0.12], // beside the bottles, not in front of them
       height: 0.24,
       upright: true,
       enabled: () => !this.done,

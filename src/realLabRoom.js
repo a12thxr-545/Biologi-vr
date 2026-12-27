@@ -4,7 +4,7 @@ import { addContactShadow } from './visualRealism.js';
 import { sound } from './audio.js';
 import { put, rbox, lathe, tube } from './models/kit.js';
 import { beaker, testTube, tubeRack, pipette, reagentBottle } from './models/vessels.js';
-import { labStool, labBench, faucet, wallClock } from './models/furniture.js';
+import { labBench, faucet, wallClock } from './models/furniture.js';
 
 /*
  * RealLabRoom — a second, fully independent physical room.
@@ -459,15 +459,6 @@ export class RealLabRoom {
       const knob = i === 0 ? MAT.red : i === 1 ? MAT.blue : MAT.yellow;
       put(bench, lathe([[0.0001, 0], [0.034, 0.002], [0.03, 0.022], [0.012, 0.03], [0.0001, 0.031]], 8), knob, gx, 1.008, -0.42);
       put(bench, tube([[gx, 0.975, -0.42], [gx, 0.98, -0.37], [gx, 0.965, -0.34]], 0.008, 8, 8), MAT.steel);
-    }
-
-    // Stools with five-star caster bases.
-    for (const sx of [-1.1, 0, 1.1]) {
-      const stool = labStool();
-      stool.position.set(sx, 0, 1.03);
-      stool.rotation.y = sx * 1.7;
-      addContactShadow(stool, 0.62, 0.62, 0.004, 0.28);
-      bench.add(stool);
     }
 
     // Bench-top instruments and glassware.

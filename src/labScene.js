@@ -4,7 +4,7 @@ import { addContactShadow } from './visualRealism.js';
 import { buildLabProps, createGasTap } from './labProps.js';
 import { mat, chrome, steel, darkSteel, rubber, put, rbox, cylinder, sphere, lathe, tube, canvasTexture } from './models/kit.js';
 import { beaker, reagentBottle } from './models/vessels.js';
-import { labStool, labBench, faucet, skeleton, specimenCabinet, windowUnit, wallClock } from './models/furniture.js';
+import { labBench, faucet, skeleton, specimenCabinet, windowUnit, wallClock } from './models/furniture.js';
 
 export class ClassroomScene {
   constructor(scene) {
@@ -436,10 +436,6 @@ export class ClassroomScene {
       put(deskGroup, rbox(0.06, 0.72, 0.06, 0.015), darkSteel(), x, -0.385, z);
     });
 
-    const chair = labStool();
-    chair.position.set(0, -0.75, -0.62);
-    deskGroup.add(chair);
-
     // Laptop, books, mug with pens
     const shell = mat(0x9aa2ac, 0.3, 0.8);
     put(deskGroup, rbox(0.34, 0.016, 0.23, 0.007), shell, 0.02, 0.037, -0.05);
@@ -491,13 +487,6 @@ export class ClassroomScene {
     const pod = labBench(2.4, 1.05, pos.y, top);
     pod.position.copy(pos);
     addContactShadow(pod, 2.75, 1.5, -pos.y + 0.012, 0.34);
-
-    [-0.6, 0.6].forEach(x => {
-      const stool = labStool();
-      stool.position.set(x, -pos.y, 0.75);
-      stool.rotation.y = x;
-      pod.add(stool);
-    });
 
     // Brass gas taps at the rear edge of every wet bench
     [-0.85, 0.85].forEach(gx => {

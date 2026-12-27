@@ -406,34 +406,8 @@ export class MicroscopeStation {
     ctx.beginPath();
     ctx.arc(w / 2, h / 2, h * 0.46, 0, Math.PI * 2);
     ctx.clip();
-
-    ctx.fillStyle = stainEffect.tint;
-    ctx.fillRect(0, 0, w, h);
-
-    const dimAlpha = Math.max(0, 1.0 - this.diaphragm);
-    if (dimAlpha > 0.05) {
-      ctx.fillStyle = `rgba(0, 0, 0, ${dimAlpha.toFixed(2)})`;
-      ctx.fillRect(0, 0, w, h);
-    }
-
-    ctx.filter = blurRadius > 0.5 ? `blur(${blurRadius.toFixed(1)}px)` : 'none';
-
-    // Mechanical Stage Translation
-    ctx.save();
-    ctx.translate(this.stagePanX, this.stagePanY);
-
-    const mag = this.currentObjective;
-    const draw = { onion: art.onion, cheek: art.cheek, blood: art.blood, paramecium: art.paramecium }[this.currentSpecimen];
-    draw?.(ctx, w, h, mag, stainEffect, this.currentStain, { x: this.stagePanX, y: this.stagePanY });
-
+    this.drawFocused(ctx, this.sharpLayer(stainEffect), blurRadius);
     ctx.restore();
-
-    if (this.showMicrometer) {
-      this.drawMicrometerRuler(ctx, w, h, mag);
-    }
-
-    ctx.restore();
-    ctx.filter = 'none';
 
     const vignette = ctx.createRadialGradient(w / 2, h / 2, h * 0.2, w / 2, h / 2, h * 0.46);
     vignette.addColorStop(0, 'rgba(10, 14, 20, 0)');
@@ -459,6 +433,63 @@ export class MicroscopeStation {
     ctx.moveTo(w / 2, h / 2 - 40);
     ctx.lineTo(w / 2, h / 2 + 40);
     ctx.stroke();
+  }
+
+  /** The slide in perfect focus. Redrawn only when what is on it changes. */
+  sharpLayer(stainEffect) {
+    const { width: w, height: h } = this.displayCanvas;
+    if (!this.layer) {
+      this.layer = document.createElement('canvas');
+      this.layer.width = w;
+      this.layer.height = h;
+      this.layerCtx = this.layer.getContext('2d', { willReadFrequently: true });
+    }
+    const swimming = this.currentSpecimen === 'paramecium' ? performance.now() : 0;
+    const key = [this.currentSpecimen, this.currentStain, this.currentObjective, this.diaphragm, this.showMicrometer, this.stagePanX, this.stagePanY, swimming].join();
+    if (key === this.layerKey) return this.layer;
+    this.layerKey = key;
+
+    const ctx = this.layerCtx;
+    ctx.fillStyle = stainEffect.tint;
+    ctx.fillRect(0, 0, w, h);
+    const dimAlpha = Math.max(0, 1.0 - this.diaphragm);
+    if (dimAlpha > 0.05) {
+      ctx.fillStyle = `rgba(0, 0, 0, ${dimAlpha.toFixed(2)})`;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    // Mechanical Stage Translation
+    ctx.save();
+    ctx.translate(this.stagePanX, this.stagePanY);
+    const mag = this.currentObjective;
+    const draw = { onion: art.onion, cheek: art.cheek, blood: art.blood, paramecium: art.paramecium }[this.currentSpecimen];
+    draw?.(ctx, w, h, mag, stainEffect, this.currentStain, { x: this.stagePanX, y: this.stagePanY });
+    ctx.restore();
+    if (this.showMicrometer) this.drawMicrometerRuler(ctx, w, h, mag);
+    return this.layer;
+  }
+
+  /**
+   * Blur the finished picture once. Filtering every shape as it was drawn took
+   * seconds per frame; shrinking first makes a strong blur cheaper still.
+   */
+  drawFocused(ctx, layer, radius) {
+    const { width: w, height: h } = this.displayCanvas;
+    if (radius <= 0.5) return ctx.drawImage(layer, 0, 0);
+    const shrink = Math.max(1, Math.min(8, Math.floor(radius / 1.5)));
+    if (shrink === 1) {
+      ctx.filter = `blur(${radius.toFixed(1)}px)`;
+      ctx.drawImage(layer, 0, 0);
+      ctx.filter = 'none';
+      return;
+    }
+    this.small ||= document.createElement('canvas');
+    const sw = Math.round(w / shrink);
+    if (this.small.width !== sw) this.small.width = this.small.height = sw;
+    const small = this.small.getContext('2d', { willReadFrequently: true });
+    small.filter = `blur(${(radius / shrink).toFixed(2)}px)`;
+    small.drawImage(layer, 0, 0, sw, sw);
+    ctx.drawImage(this.small, 0, 0, w, h);
   }
 
   drawMicrometerRuler(ctx, w, h, mag) {
@@ -787,19 +818,30 @@ export class MicroscopeStation {
     this.vrHeaderTex.needsUpdate = true;
   }
 
+  /** Ask for a redraw; it happens once, on the next frame. */
   updateMicroscopeDisplay() {
+    this.needsDraw = true;
+  }
+
+  /** Redraw now if anything changed. `version` tells the eyepiece to copy again. */
+  flushDisplay() {
+    if (!this.needsDraw) return;
+    this.needsDraw = false;
     this.renderMicroscopicView();
     this.displayTexture.needsUpdate = true;
     this.updateVROcularHeader();
+    this.version = (this.version || 0) + 1;
   }
 
   update(time) {
-    // Event-driven for VR frame rate; only swimming specimens redraw, at 15 fps
+    // Only swimming specimens redraw by themselves; a headset gets fewer frames
     const watching = this.liveView || this.vrOcularMode;
-    if (watching && this.currentSpecimen === 'paramecium' && time - (this.lastLive || 0) > 0.066) {
+    const interval = this.vrOcularMode ? 0.066 : 0.033;
+    if (watching && this.currentSpecimen === 'paramecium' && time - (this.lastLive || 0) > interval) {
       this.lastLive = time;
-      this.updateMicroscopeDisplay();
+      this.needsDraw = true;
     }
+    this.flushDisplay();
   }
 
   handleClick(intersectedObj) {

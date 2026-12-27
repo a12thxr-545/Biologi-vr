@@ -73,7 +73,7 @@ export class FrogStation {
     this.group = new THREE.Group();
     this.group.position.copy(basePosition);
     scene.add(this.group);
-    this.isPlaced = true;
+    this.isPlaced = true; // false until the specimen is brought to the table
     this.interactiveObjects = [];
 
     this.step = 0; // index into FROG_STEPS
@@ -107,6 +107,16 @@ export class FrogStation {
     this.buildGrabbables();
     this.screen = stationScreen(this.group, 0.62, -0.34, -0.36);
     this.updateScreen();
+  }
+
+  /** Once the blade has touched it, the frog stays on the table. */
+  get cutStarted() {
+    return this.step > 1 || this.trail.length > 0;
+  }
+
+  setPlaced(placed) {
+    this.isPlaced = placed;
+    this.group.visible = placed;
   }
 
   addClick(object, data) {
@@ -412,6 +422,11 @@ export class FrogStation {
         const at = this.toFrog(p);
         pin.group.position.set(at.x, 0.05, at.y);
       };
+      // The ring this pin would go into, if it is over a free one
+      const ringUnder = p => {
+        const at = this.toFrog(p);
+        return this.pins.find(o => !o.ring.userData.used && Math.hypot(at.x - o.target.x, at.y - o.target.y) < 0.045);
+      };
       this.grabbables.push({
         object: pin.group,
         height: 0.16,
@@ -419,12 +434,9 @@ export class FrogStation {
         view: { pos: [0.07, -0.09, -0.32], rot: [0.35, 0, 0.25] },
         enabled: () => this.step === 0 && !pin.placed,
         hold,
+        accepts: ringUnder,
         place: p => {
-          hold(p);
-          const { x, z } = pin.group.position;
-          const spot = this.pins.find(o => !o.ring.userData.used && Math.hypot(x - o.target.x, z - o.target.y) < 0.045);
-          // Missed the ring: the pin simply lies where it was put
-          if (!spot) return void (pin.group.position.y = 0.004);
+          const spot = ringUnder(p);
           spot.ring.userData.used = true;
           spot.ring.visible = false;
           pin.placed = true;
@@ -445,7 +457,6 @@ export class FrogStation {
       hold: p => this.poseTool(tool, p, false),
       press: p => this.useTool(tool, step, p),
       use: p => this.useTool(tool, step, p),
-      place: p => this.layDown(tool, p),
       putBack: () => {
         tool.group.rotation.set(0, 0, 0);
         goHome(tool.group, tool.home);
@@ -475,7 +486,6 @@ export class FrogStation {
         pinched?.end();
         pinched = null;
       },
-      place: p => this.layDown(forceps, p),
       putBack: () => {
         forceps.group.rotation.set(0, 0, 0);
         goHome(forceps.group, forceps.home);
@@ -574,16 +584,6 @@ export class FrogStation {
     const tip = tool.tip || 0;
     tool.group.rotation.set(-0.5, 0, 0);
     tool.group.position.set(p.x, y + tip * 0.48, p.z + tip * 0.88);
-  }
-
-  /** Set an instrument down wherever it was clicked. */
-  layDown(tool, p) {
-    this.poseTool(tool, p, false);
-    const at = this.toFrog(p);
-    const onBody = (at.x / RX) ** 2 + (at.y / RZ) ** 2 < 1;
-    tool.group.rotation.set(0, 0, 0);
-    tool.group.position.set(p.x, onBody ? this.frog.position.y + this.surface(at.x, at.y) * this.frog.scale.x + 0.008 : 0.062, p.z + (tool.tip || 0));
-    sound.playMechanicalKnob();
   }
 
   /** Drag a blade; the incision grows only where the tip has actually been. */

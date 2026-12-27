@@ -90,7 +90,7 @@ export class BenchStation {
    * A tool that stays in the hand. Its origin is the working end; `down` runs
    * while the button is held. `upright` tools (bottles, pestle) do not lean.
    */
-  tool({ name, home, build, height = 0.1, upright = false, lift = 0.05, returns = false, view, surface, down, up, enabled, lean = 0 }) {
+  tool({ name, home, build, height = 0.1, upright = false, lift = 0.05, view, surface, down, up, enabled, lean = 0 }) {
     const group = new THREE.Group();
     build(group);
     const at = new THREE.Vector3(...home);
@@ -117,16 +117,6 @@ export class BenchStation {
       press: act,
       use: act,
       release: () => up?.(group),
-      place: p => {
-        // Vessels go back to their own spot so they never land on the glassware
-        if (returns) {
-          group.rotation.set(0, 0, 0);
-          return this.goHome(group, at);
-        }
-        group.rotation.set(0, 0, 0);
-        group.position.set(p.x, 0.03, p.z);
-        sound.playMechanicalKnob();
-      },
       putBack: () => {
         group.rotation.set(0, 0, 0);
         this.goHome(group, at);
