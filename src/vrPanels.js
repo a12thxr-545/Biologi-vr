@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drawLabel } from './icons.js';
 import { BIOLOGY_DATA } from './quizData.js';
 import { sound } from './audio.js';
 
@@ -38,7 +39,7 @@ export class VRModalPanels {
     this.group.add(this.board);
 
     // Close Button (Top-Right)
-    this.closeBtn = this.createBtn('✕ ปิดหน้าต่าง', 0.56, 0.42, 0.01, 0.28, 0.085, '#991b1b', '#fca5a5', {
+    this.closeBtn = this.createBtn(':close: ปิดหน้าต่าง', 0.56, 0.42, 0.01, 0.28, 0.085, '#991b1b', '#fca5a5', {
       vrModalAction: 'close',
       name: 'ปิดหน้าต่าง VR'
     });
@@ -54,7 +55,7 @@ export class VRModalPanels {
     }
 
     // Next / Restart Button (bottom center in quiz mode)
-    this.nextBtn = this.createBtn('ข้อถัดไป ➜', 0, -0.39, 0.01, 0.46, 0.095, '#0284c7', '#7dd3fc', {
+    this.nextBtn = this.createBtn('ข้อถัดไป :next:', 0, -0.39, 0.01, 0.46, 0.095, '#0284c7', '#7dd3fc', {
       vrModalAction: 'quiz_next',
       name: 'ไปยังข้อถัดไป'
     });
@@ -106,7 +107,7 @@ export class VRModalPanels {
     ctx.font = 'bold 28px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(label, w / 2, h / 2, w - 36);
+    drawLabel(ctx, label, w / 2, h / 2, w - 36);
     tex.needsUpdate = true;
   }
 
@@ -175,7 +176,7 @@ export class VRModalPanels {
     ctx.fillStyle = '#38bdf8';
     ctx.font = 'bold 34px sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText(title, 44, 68);
+    drawLabel(ctx, title, 44, 68);
   }
 
   renderNotebook() {
@@ -183,7 +184,7 @@ export class VRModalPanels {
     this.nextBtn.visible = false;
 
     const list = this.observations || [];
-    this.drawCardBackground(`📖 สมุดบันทึกผลการทดลอง (${list.length} รายการ)`);
+    this.drawCardBackground(`:book: สมุดบันทึกผลการทดลอง (${list.length} รายการ)`);
     const ctx = this.ctx;
 
     if (list.length === 0) {
@@ -193,7 +194,7 @@ export class VRModalPanels {
       ctx.fillText('ยังไม่มีภาพที่บันทึกไว้ในสมุดแล็บ', 512, 300);
       ctx.fillStyle = '#94a3b8';
       ctx.font = '24px sans-serif';
-      ctx.fillText('ส่องกล้องจุลทรรศน์แล้วกด "📸 บันทึกภาพ" เพื่อเก็บผลที่นี่ครับ', 512, 360);
+      drawLabel(ctx, 'ส่องกล้องจุลทรรศน์แล้วกด ":camera: บันทึกภาพ" เพื่อเก็บผลที่นี่ครับ', 512, 360);
     } else {
       const recent = list.slice(-5).reverse();
       recent.forEach((obs, idx) => {
@@ -225,10 +226,10 @@ export class VRModalPanels {
     if (this.quizIndex >= total) {
       this.optionButtons.forEach(b => (b.visible = false));
       this.nextBtn.visible = true;
-      this.redrawBtn(this.nextBtn, '🔄 ทำแบบทดสอบอีกครั้ง', '#0284c7', '#7dd3fc');
+      this.redrawBtn(this.nextBtn, ':refresh: ทำแบบทดสอบอีกครั้ง', '#0284c7', '#7dd3fc');
       this.nextBtn.userData.vrModalAction = 'quiz_restart';
 
-      this.drawCardBackground('🎉 สรุปผลแบบทดสอบชีววิทยา');
+      this.drawCardBackground(':award: สรุปผลแบบทดสอบชีววิทยา');
       const ctx = this.ctx;
       ctx.fillStyle = '#34d399';
       ctx.font = 'bold 54px sans-serif';
@@ -242,7 +243,7 @@ export class VRModalPanels {
     }
 
     const q = BIOLOGY_DATA.quiz[this.quizIndex];
-    this.drawCardBackground(`📝 แบบทดสอบข้อที่ ${this.quizIndex + 1} / ${total}`);
+    this.drawCardBackground(`:quiz: แบบทดสอบข้อที่ ${this.quizIndex + 1} / ${total}`);
     const ctx = this.ctx;
 
     ctx.fillStyle = '#f8fafc';
@@ -274,9 +275,9 @@ export class VRModalPanels {
       const ok = this.quizSelected === q.correctIndex;
       ctx.fillStyle = ok ? '#34d399' : '#fbbf24';
       ctx.font = 'bold 24px sans-serif';
-      ctx.fillText(ok ? '✓ ถูกต้อง!' : '✗ ยังไม่ถูกต้อง — ดูคำอธิบายด้านล่าง', 44, 540);
+      drawLabel(ctx, ok ? ':check: ถูกต้อง!' : ':close: ยังไม่ถูกต้อง — ดูคำอธิบายด้านล่าง', 44, 540);
       this.nextBtn.visible = true;
-      this.redrawBtn(this.nextBtn, this.quizIndex + 1 >= total ? 'ดูผลคะแนน ➜' : 'ข้อถัดไป ➜', '#0284c7', '#7dd3fc');
+      this.redrawBtn(this.nextBtn, this.quizIndex + 1 >= total ? 'ดูผลคะแนน :next:' : 'ข้อถัดไป :next:', '#0284c7', '#7dd3fc');
       this.nextBtn.userData.vrModalAction = 'quiz_next';
     } else {
       this.nextBtn.visible = false;

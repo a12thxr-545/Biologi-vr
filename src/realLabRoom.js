@@ -1127,28 +1127,28 @@ export class RealLabRoom {
     if (d.isLabFumeHood) {
       this.sashOpen = !this.sashOpen;
       app.updateGuidanceBanner(this.sashOpen
-        ? '🫧 เปิดกระจกตู้ดูดควันแล้ว — ทำงานภายในตู้ได้อย่างปลอดภัย'
-        : '🫧 ปิดกระจกตู้ดูดควันแล้ว');
+        ? ':wind: เปิดกระจกตู้ดูดควันแล้ว — ทำงานภายในตู้ได้อย่างปลอดภัย'
+        : ':wind: ปิดกระจกตู้ดูดควันแล้ว');
       return true;
     }
     if (d.isLabCentrifuge) {
       this.spinSpeed = this.spinSpeed > 0.1 ? 0 : 42;
       app.updateGuidanceBanner(this.spinSpeed > 0.1
-        ? '🌀 เครื่องปั่นเหวี่ยงกำลังทำงาน (12,000 rpm) — รอให้หยุดก่อนเปิดฝา'
-        : '🌀 เครื่องปั่นเหวี่ยงหยุดแล้ว');
+        ? ':refresh: เครื่องปั่นเหวี่ยงกำลังทำงาน (12,000 rpm) — รอให้หยุดก่อนเปิดฝา'
+        : ':refresh: เครื่องปั่นเหวี่ยงหยุดแล้ว');
       return true;
     }
     if (d.isLabMonitor) {
       const idx = Math.min(Math.max(d.monitorIndex || 0, 0), this.monitorCanvases.length - 1);
       this.graphIndex = (this.graphIndex + 1) % 12;
       this.drawMonitor(idx);
-      app.updateGuidanceBanner('📈 จอ instrument แสดงผลการวัดแบบเรียลไทม์');
+      app.updateGuidanceBanner(':chart: จอ instrument แสดงผลการวัดแบบเรียลไทม์');
       return true;
     }
     if (d.isLabSafety || d.isLabIncubator) {
       const messages = {
-        isLabSafety: '🦺 อุปกรณ์ความปลอดภัยพร้อมใช้งาน — สวม PPE และทราบตำแหน่งล้างตาก่อนทำงาน',
-        isLabIncubator: '🌡️ ตู้ฟักไข่ควบคุมอุณหภูมิ 37°C และ CO₂ 5% สำหรับเพาะเลี้ยงเซลล์'
+        isLabSafety: ':shield: อุปกรณ์ความปลอดภัยพร้อมใช้งาน — สวม PPE และทราบตำแหน่งล้างตาก่อนทำงาน',
+        isLabIncubator: ':thermometer: ตู้ฟักไข่ควบคุมอุณหภูมิ 37°C และ CO₂ 5% สำหรับเพาะเลี้ยงเซลล์'
       };
       app.updateGuidanceBanner(messages[d.isLabSafety ? 'isLabSafety' : 'isLabIncubator']);
       return true;

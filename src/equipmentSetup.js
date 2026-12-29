@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drawLabel } from './icons.js';
 import { SpecimenCabinets, liveFrog, lungsOnTray } from './specimenCabinets.js';
 import { fx } from './effects.js';
 import { compact } from './models/compact.js';
@@ -141,7 +142,7 @@ export class EquipmentSetupManager {
     sctx.fillStyle = '#38bdf8';
     sctx.font = 'bold 42px sans-serif';
     sctx.textAlign = 'center';
-    sctx.fillText('🧰 โต๊ะเบิกอุปกรณ์การทดลอง (Equipment Supply)', 512, 82);
+    drawLabel(sctx, ':kit: โต๊ะเบิกอุปกรณ์การทดลอง (Equipment Supply)', 512, 82);
     sctx.fillStyle = '#e2e8f0';
     sctx.font = '28px sans-serif';
     sctx.fillText('คลิก / กด Trigger เพื่อหยิบอุปกรณ์ แล้วนำไปวางที่โต๊ะเรียน', 512, 142);
@@ -314,7 +315,7 @@ export class EquipmentSetupManager {
       ctx.fillStyle = '#fbbf24';
       ctx.font = 'bold 28px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`📍 จุดวาง: ${item.nameTh}`, 256, 56, 480);
+      drawLabel(ctx, `:pin: จุดวาง: ${item.nameTh}`, 256, 56, 480);
       ctx.fillStyle = '#e2e8f0';
       ctx.font = '22px sans-serif';
       ctx.fillText(item.cabinet ? `ไปที่${item.from} แล้วนำมาวางที่นี่` : 'หยิบอุปกรณ์จากโต๊ะเตรียมด้านหน้าขวาแล้วคลิกวางที่นี่', 256, 102, 480);
@@ -483,17 +484,17 @@ export class EquipmentSetupManager {
     if (this.heldItemId) {
       const item = EQUIPMENT_ITEMS[this.heldItemId];
       const back = this.heldItemId === 'frog' ? ' (หรือเปิดฝาตู้แล้วคลิกในตู้เพื่อปล่อยคืน)' : '';
-      return `✋ กำลังถือ: ${item.nameTh} ➔ เดินไปวางที่ ${item.targetDeskName}${back}`;
+      return `:hand: กำลังถือ: ${item.nameTh} → เดินไปวางที่ ${item.targetDeskName}${back}`;
     }
 
     const remaining = Object.values(EQUIPMENT_ITEMS).filter(item => !this.placed[item.id]);
     if (remaining.length > 0) {
       const next = remaining[0];
       const count = this.getPlacedCount();
-      return `🧰 เตรียมอุปกรณ์ (${count}/${EQUIPMENT_COUNT}): เดินไปหยิบ "${next.nameTh}" ที่${next.from || 'โต๊ะเบิกอุปกรณ์ด้านหน้าขวา'} แล้วนำไปวางที่ ${next.targetDeskName}`;
+      return `:kit: เตรียมอุปกรณ์ (${count}/${EQUIPMENT_COUNT}): เดินไปหยิบ "${next.nameTh}" ที่${next.from || 'โต๊ะเบิกอุปกรณ์ด้านหน้าขวา'} แล้วนำไปวางที่ ${next.targetDeskName}`;
     }
 
-    return `✅ จัดเตรียมอุปกรณ์ครบทั้ง ${EQUIPMENT_COUNT} สถานีแล้ว! ทดลองใช้งานทุกโต๊ะ หรือคลิก ดร.ไบโอ เพื่อขอคำแนะนำได้เลย`;
+    return `:check: จัดเตรียมอุปกรณ์ครบทั้ง ${EQUIPMENT_COUNT} สถานีแล้ว! ทดลองใช้งานทุกโต๊ะ หรือคลิก ดร.ไบโอ เพื่อขอคำแนะนำได้เลย`;
   }
 
   setVisible(visible) {

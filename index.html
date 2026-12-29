@@ -482,18 +482,18 @@
     <!-- Minimalist Top Classroom Bar -->
     <header id="classroom-header">
       <div class="classroom-badge">
-        <span style="font-size: 1.15rem;">🏫</span>
+        <span style="font-size: 1.15rem;"><svg class="ic" aria-hidden="true"><use href="#ic-school"/></svg></span>
         <span class="room-title" id="room-title">ห้องปฏิบัติการชีววิทยา</span>
         <span class="room-tag" id="room-tag">3D & VR Classroom</span>
       </div>
 
-      <button id="menu-btn" class="minimal-btn" aria-expanded="false" title="เมนู">☰ เมนู</button>
+      <button id="menu-btn" class="minimal-btn" aria-expanded="false" title="เมนู"><svg class="ic" aria-hidden="true"><use href="#ic-menu"/></svg> เมนู</button>
       <div class="top-tools" id="app-menu">
-        <button id="room-switch-btn" class="menu-item" title="สลับห้อง (คีย์ L)"><span id="room-switch-icon">🧪</span> <span id="room-switch-label">ห้องแล็บใหม่</span></button>
-        <button id="open-notebook-btn" class="menu-item"><span>📖</span> สมุดแล็บ</button>
-        <button id="open-quiz-btn" class="menu-item"><span>📝</span> แบบทดสอบ</button>
-        <button id="audio-toggle-btn" class="menu-item"><span id="audio-icon">🔊</span> เสียง</button>
-        <button id="help-btn" class="menu-item"><span>❔</span> วิธีเล่น</button>
+        <button id="room-switch-btn" class="menu-item" title="สลับห้อง (คีย์ L)"><span><svg class="ic" aria-hidden="true"><use id="room-switch-icon" href="#ic-flask"/></svg></span> <span id="room-switch-label">ห้องแล็บใหม่</span></button>
+        <button id="open-notebook-btn" class="menu-item"><span><svg class="ic" aria-hidden="true"><use href="#ic-book"/></svg></span> สมุดแล็บ</button>
+        <button id="open-quiz-btn" class="menu-item"><span><svg class="ic" aria-hidden="true"><use href="#ic-quiz"/></svg></span> แบบทดสอบ</button>
+        <button id="audio-toggle-btn" class="menu-item"><span><svg class="ic" aria-hidden="true"><use id="audio-icon" href="#ic-volume"/></svg></span> เสียง</button>
+        <button id="help-btn" class="menu-item"><span><svg class="ic" aria-hidden="true"><use href="#ic-help"/></svg></span> วิธีเล่น</button>
       </div>
     </header>
 
@@ -502,7 +502,7 @@
 
     <!-- Panel of the chosen experiment, opened from the dock -->
     <aside id="mission" class="closed">
-      <button id="mission-toggle" title="ปิดแผง" aria-label="ปิดแผง">✕</button>
+      <button id="mission-toggle" title="ปิดแผง" aria-label="ปิดแผง"><svg class="ic" aria-hidden="true"><use href="#ic-close"/></svg></button>
       <div id="mission-body"></div>
     </aside>
 
@@ -528,10 +528,10 @@
 
     <!-- Touch D-Pad for Touchscreen Devices -->
     <div id="touch-dpad">
-      <button class="touch-btn" id="btn-forward">▲</button>
-      <button class="touch-btn" id="btn-left">◀</button>
-      <button class="touch-btn" id="btn-backward">▼</button>
-      <button class="touch-btn" id="btn-right">▶</button>
+      <button class="touch-btn" id="btn-forward"><svg class="ic" aria-hidden="true"><use href="#ic-up"/></svg></button>
+      <button class="touch-btn" id="btn-left"><svg class="ic" aria-hidden="true"><use href="#ic-left"/></svg></button>
+      <button class="touch-btn" id="btn-backward"><svg class="ic" aria-hidden="true"><use href="#ic-down"/></svg></button>
+      <button class="touch-btn" id="btn-right"><svg class="ic" aria-hidden="true"><use href="#ic-right"/></svg></button>
     </div>
   </div>
 
@@ -551,7 +551,7 @@
     <!-- Single control panel -->
     <aside class="ocular-panel">
       <header>
-        <button id="ocular-step-back-btn" class="oc-btn">← ออกจากกล้อง</button>
+        <button id="ocular-step-back-btn" class="oc-btn"><svg class="ic" aria-hidden="true"><use href="#ic-back"/></svg> ออกจากกล้อง</button>
         <h2 id="eye-specimen-title">เซลล์เยื่อหอม</h2>
         <div id="eye-specimen-meta"></div>
       </header>
@@ -559,10 +559,10 @@
       <section>
         <h4>ตัวอย่าง</h4>
         <div class="oc-grid two">
-          <button class="oc-btn specimen-pill active" data-specimen="onion">🧅 เยื่อหอม</button>
-          <button class="oc-btn specimen-pill" data-specimen="cheek">🧬 เยื่อบุแก้ม</button>
-          <button class="oc-btn specimen-pill" data-specimen="blood">🩸 เม็ดเลือด</button>
-          <button class="oc-btn specimen-pill" data-specimen="paramecium">🦠 พารามีเซียม</button>
+          <button class="oc-btn specimen-pill active" data-specimen="onion"><svg class="ic" aria-hidden="true"><use href="#ic-onion"/></svg> เยื่อหอม</button>
+          <button class="oc-btn specimen-pill" data-specimen="cheek"><svg class="ic" aria-hidden="true"><use href="#ic-cell"/></svg> เยื่อบุแก้ม</button>
+          <button class="oc-btn specimen-pill" data-specimen="blood"><svg class="ic" aria-hidden="true"><use href="#ic-drop"/></svg> เม็ดเลือด</button>
+          <button class="oc-btn specimen-pill" data-specimen="paramecium"><svg class="ic" aria-hidden="true"><use href="#ic-microbe"/></svg> พารามีเซียม</button>
         </div>
       </section>
 
@@ -586,7 +586,7 @@
       </section>
 
       <section>
-        <h4>โฟกัส <span id="eye-focus-status" class="focus-status-badge">✓ โฟกัสคมชัด</span></h4>
+        <h4>โฟกัส <span id="eye-focus-status" class="focus-status-badge"><svg class="ic" aria-hidden="true"><use href="#ic-check"/></svg> โฟกัสคมชัด</span></h4>
         <div class="focus-meter-track">
           <div class="focus-meter-zone"></div>
           <div id="eye-focus-meter-needle"></div>
@@ -604,22 +604,22 @@
         <div>
           <h4>เลื่อนสไลด์</h4>
           <div class="oc-pad">
-            <button id="eye-pan-up" class="oc-btn">▲</button>
-            <button id="eye-pan-left" class="oc-btn">◀</button>
-            <button id="eye-pan-down" class="oc-btn">▼</button>
-            <button id="eye-pan-right" class="oc-btn">▶</button>
+            <button id="eye-pan-up" class="oc-btn"><svg class="ic" aria-hidden="true"><use href="#ic-up"/></svg></button>
+            <button id="eye-pan-left" class="oc-btn"><svg class="ic" aria-hidden="true"><use href="#ic-left"/></svg></button>
+            <button id="eye-pan-down" class="oc-btn"><svg class="ic" aria-hidden="true"><use href="#ic-down"/></svg></button>
+            <button id="eye-pan-right" class="oc-btn"><svg class="ic" aria-hidden="true"><use href="#ic-right"/></svg></button>
           </div>
         </div>
         <div>
           <h4>ม่านแสง</h4>
           <input id="eye-diaphragm-slider" type="range" min="0.2" max="1.0" step="0.05" value="0.85" aria-label="ม่านแสง">
-          <button id="toggle-micrometer-btn" class="oc-btn">📏 ไมโครมิเตอร์: ปิด</button>
+          <button id="toggle-micrometer-btn" class="oc-btn"><svg class="ic" aria-hidden="true"><use href="#ic-ruler"/></svg> ไมโครมิเตอร์: ปิด</button>
         </div>
       </section>
 
       <footer class="oc-grid two">
-        <button id="ocular-snap-btn" class="oc-btn solid">📸 บันทึกภาพลงสมุด</button>
-        <button id="ocular-notebook-btn" class="oc-btn">📖 ดูสมุดแล็บ</button>
+        <button id="ocular-snap-btn" class="oc-btn solid"><svg class="ic" aria-hidden="true"><use href="#ic-camera"/></svg> บันทึกภาพลงสมุด</button>
+        <button id="ocular-notebook-btn" class="oc-btn"><svg class="ic" aria-hidden="true"><use href="#ic-book"/></svg> ดูสมุดแล็บ</button>
       </footer>
     </aside>
   </div>
@@ -629,7 +629,7 @@
     <div class="notebook-card">
       <div class="notebook-header">
         <div>
-          <h2 style="color: #38bdf8; font-size: 1.3rem;">📖 สมุดบันทึกผลการทดลองชีววิทยา (Lab Notebook)</h2>
+          <h2 style="color: #38bdf8; font-size: 1.3rem;"><svg class="ic" aria-hidden="true"><use href="#ic-book"/></svg> สมุดบันทึกผลการทดลองชีววิทยา (Lab Notebook)</h2>
           <div style="color: #94a3b8; font-size: 0.85rem; margin-top: 4px;">ห้องปฏิบัติการชีววิทยา | ปฏิบัติการกล้องจุลทรรศน์และออสโมซิสในเซลล์</div>
         </div>
         <button id="close-notebook-btn" class="close-btn">&times;</button>
@@ -644,7 +644,7 @@
   <div id="quiz-modal" class="hidden">
     <div class="quiz-card">
       <div class="quiz-header">
-        <div class="quiz-title">📝 แบบทดสอบความรู้ชีววิทยา</div>
+        <div class="quiz-title"><svg class="ic" aria-hidden="true"><use href="#ic-quiz"/></svg> แบบทดสอบความรู้ชีววิทยา</div>
         <button id="close-quiz-btn" class="close-btn">&times;</button>
       </div>
       <div id="quiz-content">
@@ -656,20 +656,20 @@
   <!-- AI Biology Teacher Dialogue Panel -->
   <div id="ai-dialogue-panel" class="hidden">
     <div class="ai-header">
-      <span class="ai-face">🧑‍🔬</span>
+      <span class="ai-face"><svg class="ic" aria-hidden="true"><use href="#ic-teacher"/></svg></span>
       <div class="ai-name"><b>ดร.ไบโอ</b><small>อาจารย์ผู้ช่วยชีววิทยา</small></div>
-      <button id="close-ai-btn" class="ai-close" aria-label="ปิด">✕</button>
+      <button id="close-ai-btn" class="ai-close" aria-label="ปิด"><svg class="ic" aria-hidden="true"><use href="#ic-close"/></svg></button>
     </div>
     <div id="ai-reply-box" class="ai-reply-text">สวัสดีครับ! ต้องการคำแนะนำเรื่องไหน ถามผมได้เลยครับ</div>
     <div class="ai-chips">
-      <button class="ai-chip-btn" data-q="แนะนำขั้นตอนต่อไป">🧭 ขั้นตอนต่อไป</button>
-      <button class="ai-chip-btn" data-q="วิธีใช้กล้องจุลทรรศน์">🔬 กล้อง</button>
-      <button class="ai-chip-btn" data-q="พลังงานในอาหาร">🔥 เผาอาหาร</button>
-      <button class="ai-chip-btn" data-q="การไหลเวียนในหัวใจ">❤️ หัวใจ</button>
-      <button class="ai-chip-btn" data-q="วิธีสกัด DNA จากกล้วย">🧬 DNA</button>
-      <button class="ai-chip-btn" data-q="การทดลองปอดหมู">🫁 ปอดหมู</button>
-      <button class="ai-chip-btn" data-q="วิธีผ่ากบ">🐸 ผ่ากบ</button>
-      <button class="ai-chip-btn" data-q="วิธีควบคุมใน VR">🥽 VR</button>
+      <button class="ai-chip-btn" data-q="แนะนำขั้นตอนต่อไป"><svg class="ic" aria-hidden="true"><use href="#ic-compass"/></svg> ขั้นตอนต่อไป</button>
+      <button class="ai-chip-btn" data-q="วิธีใช้กล้องจุลทรรศน์"><svg class="ic" aria-hidden="true"><use href="#ic-microscope"/></svg> กล้อง</button>
+      <button class="ai-chip-btn" data-q="พลังงานในอาหาร"><svg class="ic" aria-hidden="true"><use href="#ic-flame"/></svg> เผาอาหาร</button>
+      <button class="ai-chip-btn" data-q="การไหลเวียนในหัวใจ"><svg class="ic" aria-hidden="true"><use href="#ic-heart"/></svg> หัวใจ</button>
+      <button class="ai-chip-btn" data-q="วิธีสกัด DNA จากกล้วย"><svg class="ic" aria-hidden="true"><use href="#ic-dna"/></svg> DNA</button>
+      <button class="ai-chip-btn" data-q="การทดลองปอดหมู"><svg class="ic" aria-hidden="true"><use href="#ic-lungs"/></svg> ปอดหมู</button>
+      <button class="ai-chip-btn" data-q="วิธีผ่ากบ"><svg class="ic" aria-hidden="true"><use href="#ic-frog"/></svg> ผ่ากบ</button>
+      <button class="ai-chip-btn" data-q="วิธีควบคุมใน VR"><svg class="ic" aria-hidden="true"><use href="#ic-headset"/></svg> VR</button>
     </div>
     <form id="ai-question-form" class="ai-input-row">
       <input id="ai-question-input" type="text" placeholder="พิมพ์คำถาม..." autocomplete="off">

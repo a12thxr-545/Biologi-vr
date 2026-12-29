@@ -229,3 +229,13 @@ body.carrying #action-tooltip, body.carrying #mission, body.carrying #mission-ta
 #ill-chip.show { display: block; }
 body.holding #advice:not(.danger), body.carrying #advice, body.vr-session #advice, body.vr-session #ill-chip, body.microscope-mode #advice, body.microscope-mode #ill-chip { display: none; }
 @media (max-width: 640px) { #advice { flex-direction: column; align-items: stretch; } #ill-chip { top: auto; bottom: 150px; } }
+
+/* Line icons, sized and coloured by the text around them */
+.ic { width: 1.2em; height: 1.2em; flex: none; vertical-align: -0.24em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.classroom-badge .ic, .menu-item .ic, .tab .ic, .ai-face .ic, .ai-chip-btn .ic, .specimen-pill .ic { color: var(--ui-accent); }
+.tab.active .ic, .specimen-pill.active .ic { color: inherit; }
+.tab .ic { width: 24px; height: 24px; stroke-width: 1.8; }
+.menu-item span:first-child { display: inline-flex; font-size: 1rem; }
+.ai-face .ic { width: 24px; height: 24px; }
+#mission-toggle, .ai-close, .oc-pad .oc-btn { display: inline-grid; place-items: center; padding: 0; }
+.oc-pad .oc-btn { min-height: 32px; }

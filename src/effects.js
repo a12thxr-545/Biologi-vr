@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drawLabel, labelWidth } from './icons.js';
 
 /** Short-lived 3D effects shared by all stations: drops, sparks and pop-up labels. */
 class Effects {
@@ -73,7 +74,7 @@ class Effects {
     canvas.height = 112;
     const ctx = canvas.getContext('2d');
     ctx.font = 'bold 48px sans-serif';
-    const w = Math.min(748, ctx.measureText(text).width + 64);
+    const w = Math.min(748, labelWidth(ctx, text) + 64);
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.roundRect((768 - w) / 2, 10, w, 92, 46);
@@ -81,7 +82,7 @@ class Effects {
     ctx.fillStyle = '#fff';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(text, 384, 58, 700);
+    drawLabel(ctx, text, 384, 58, 700);
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, toneMapped: false });

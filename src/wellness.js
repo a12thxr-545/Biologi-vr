@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { setLabel } from './icons.js';
 import { fx } from './effects.js';
 import { flames } from './flames.js';
 import { sound } from './audio.js';
@@ -237,7 +238,7 @@ export class Wellness {
     this.target = target;
     this.cardLeft = seconds;
     this.card.className = `show ${tone}`;
-    this.card.querySelector('p').textContent = message;
+    setLabel(this.card.querySelector('p'), message);
     this.card.querySelector('.go').textContent = `${SPOTS[target].label} (H)`;
     if (this.app.renderer.xr.isPresenting) {
       this.front(message, tone ? '#b91c1c' : '#0f7b6c');
@@ -265,7 +266,7 @@ export class Wellness {
   }
 
   fireAlert(on) {
-    if (on) this.advise('🔥 ไฟไหม้โต๊ะ! หยิบถังดับเพลิงที่ผนังหลังห้อง แล้วกดค้างฉีดที่ฐานไฟ', 'extinguisher', 40, 'danger');
+    if (on) this.advise(':flame: ไฟไหม้โต๊ะ! หยิบถังดับเพลิงที่ผนังหลังห้อง แล้วกดค้างฉีดที่ฐานไฟ', 'extinguisher', 40, 'danger');
     else this.hideCard();
   }
 
@@ -311,7 +312,7 @@ export class Wellness {
       this.near = hud.nearby;
       const station = this.near && app.setupManager.stations[this.near];
       if (station?.isPlaced && !this.clean && !this.after && this.session?.station !== station) {
-        this.advise('🧼 แนะนำให้ล้างมือก่อนทดลอง ถ้าไม่ล้างอาจติดเชื้อ (โอกาส 25%)', 'sink');
+        this.advise(':soap: แนะนำให้ล้างมือก่อนทดลอง ถ้าไม่ล้างอาจติดเชื้อ (โอกาส 25%)', 'sink');
       }
     }
     if (this.session) {
@@ -323,7 +324,7 @@ export class Wellness {
       if (ended || this.session.away > 1) {
         this.after = { station, left: AFTER_WINDOW };
         this.session = null;
-        this.advise('🧼 ทดลองเสร็จแล้ว แนะนำให้ล้างมือ ถ้าไม่ล้างอาจติดเชื้อ (โอกาส 25%)', 'sink', 16);
+        this.advise(':soap: ทดลองเสร็จแล้ว แนะนำให้ล้างมือ ถ้าไม่ล้างอาจติดเชื้อ (โอกาส 25%)', 'sink', 16);
       }
     }
     if (this.after && !this.washing && this.distance(this.after.station) > 2.3) {
@@ -399,7 +400,7 @@ export class Wellness {
     this.session = null;
     if (this.target === 'sink') this.hideCard();
     sound.playAtpSparkle();
-    fx.label(this.sinkAt.clone().setY(1.05), '✓ มือสะอาดแล้ว', '#0f7b6c', 0.6);
+    fx.label(this.sinkAt.clone().setY(1.05), ':check: มือสะอาดแล้ว', '#0f7b6c', 0.6);
   }
 
   /* ---------------- illness ---------------- */
@@ -416,7 +417,7 @@ export class Wellness {
     vrControls.moveSpeed = this.vrSpeed * this.pace;
     this.veil.visible = value > 0;
     this.chip.className = value ? 'show' : '';
-    this.chip.textContent = `🤒 ป่วย ${Math.round(value * 100)}% · ตู้ยาอยู่ริมหน้าต่าง (H)`;
+    setLabel(this.chip, `:ill: ป่วย ${Math.round(value * 100)}% · ตู้ยาอยู่ริมหน้าต่าง (H)`);
     if (!value) renderer.domElement.style.filter = '';
     if (!this.app.fire?.burning) this.target = value ? 'cabinet' : null;
   }
@@ -448,7 +449,7 @@ export class Wellness {
       if (!this.incubating) {
         this.setSeverity(1);
         sound.playCellPulse();
-        this.advise('🤒 คุณติดเชื้อแบคทีเรีย! เดินช้า ตาพร่า และง่วง ไปหยิบยาที่ตู้ยาริมหน้าต่าง', 'cabinet', 14, 'danger');
+        this.advise(':ill: คุณติดเชื้อแบคทีเรีย! เดินช้า ตาพร่า และง่วง ไปหยิบยาที่ตู้ยาริมหน้าต่าง', 'cabinet', 14, 'danger');
       }
     }
     this.settling = Math.max(0, (this.settling || 0) - delta);

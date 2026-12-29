@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drawLabel, plain } from './icons.js';
 import { sound } from './audio.js';
 
 const UP_VECTOR = new THREE.Vector3(0, 1, 0);
@@ -71,7 +72,7 @@ export class VRControlsManager {
         new THREE.MeshBasicMaterial({ map: tex, transparent: true })
       );
       mesh.position.set(x, y, 0.006);
-      mesh.userData = { vrHandAction: action, isVRButton: true, isLeftWristMenu: true, name: label };
+      mesh.userData = { vrHandAction: action, isVRButton: true, isLeftWristMenu: true, name: plain(label) };
       mesh._wristMeta = { canvas: c, ctx, tex, bg, border };
       this.drawWristButton(mesh, label);
       this.handMenuButtons.push(mesh);
@@ -79,12 +80,12 @@ export class VRControlsManager {
       return mesh;
     };
 
-    createWristBtn('📖 สมุดแล็บ', -0.22, -0.02, 0.40, 0.13, '#0f172a', '#38bdf8', 'notebook');
-    createWristBtn('📝 แบบทดสอบ', 0.22, -0.02, 0.40, 0.13, '#0f172a', '#a855f7', 'quiz');
-    createWristBtn('🤖 ถาม ดร.ไบโอ', -0.22, -0.18, 0.40, 0.13, '#0f172a', '#10b981', 'ai_guide');
-    this.audioWristBtn = createWristBtn('🔊 เสียง: เปิด', 0.22, -0.18, 0.40, 0.13, '#0f172a', '#eab308', 'toggle_audio');
+    createWristBtn(':book: สมุดแล็บ', -0.22, -0.02, 0.40, 0.13, '#0f172a', '#38bdf8', 'notebook');
+    createWristBtn(':quiz: แบบทดสอบ', 0.22, -0.02, 0.40, 0.13, '#0f172a', '#a855f7', 'quiz');
+    createWristBtn(':teacher: ถาม ดร.ไบโอ', -0.22, -0.18, 0.40, 0.13, '#0f172a', '#10b981', 'ai_guide');
+    this.audioWristBtn = createWristBtn(':volume: เสียง: เปิด', 0.22, -0.18, 0.40, 0.13, '#0f172a', '#eab308', 'toggle_audio');
 
-    this.setHandMenuGuidance('🧰 เดินไปหยิบอุปกรณ์จากโต๊ะเตรียมด้านหน้าขวา แล้วนำไปวางที่โต๊ะเรียน');
+    this.setHandMenuGuidance(':kit: เดินไปหยิบอุปกรณ์จากโต๊ะเตรียมด้านหน้าขวา แล้วนำไปวางที่โต๊ะเรียน');
   }
 
   drawWristButton(mesh, label) {
@@ -108,7 +109,7 @@ export class VRControlsManager {
     ctx.font = 'bold 28px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(label, 160, 52, 286);
+    drawLabel(ctx, label, 160, 52, 286);
     tex.needsUpdate = true;
   }
 
@@ -137,7 +138,7 @@ export class VRControlsManager {
     ctx.fillStyle = '#38bdf8';
     ctx.font = 'bold 30px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('🧬 เมนูผู้เรียน BioVerse VR', w / 2, 56);
+    drawLabel(ctx, ':dna: เมนูผู้เรียน BioVerse VR', w / 2, 56);
 
     // Guidance box
     ctx.fillStyle = 'rgba(30, 41, 59, 0.85)';
@@ -149,7 +150,7 @@ export class VRControlsManager {
     ctx.fillStyle = '#fde047';
     ctx.font = 'bold 22px sans-serif';
     ctx.textAlign = 'left';
-    const chars = Array.from(text || '');
+    const chars = Array.from(plain(text || ''));
     let line = '';
     let row = 0;
     for (const ch of chars) {
@@ -176,7 +177,7 @@ export class VRControlsManager {
 
   refreshAudioLabel() {
     if (this.audioWristBtn) {
-      this.drawWristButton(this.audioWristBtn, sound.isMuted ? '🔇 เสียง: ปิด' : '🔊 เสียง: เปิด');
+      this.drawWristButton(this.audioWristBtn, sound.isMuted ? ':mute: เสียง: ปิด' : ':volume: เสียง: เปิด');
     }
   }
 
@@ -239,7 +240,7 @@ export class VRControlsManager {
 
       ctx.fillStyle = '#00ffcc';
       ctx.font = 'bold 18px sans-serif';
-      ctx.fillText('🎯 กดปุ่ม Trigger เพื่อใช้งานอุปกรณ์นี้', w / 2, h * 0.72);
+      drawLabel(ctx, ':target: กดปุ่ม Trigger เพื่อใช้งานอุปกรณ์นี้', w / 2, h * 0.72);
 
       this.tooltipTex.needsUpdate = true;
     }

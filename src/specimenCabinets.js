@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drawLabel } from './icons.js';
 import { sound } from './audio.js';
 import { fx } from './effects.js';
 import { isBlocked } from './collision.js';
@@ -65,7 +66,7 @@ function sign(parent, text, color, y, z) {
   ctx.font = 'bold 46px sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, 384, 66, 730);
+  drawLabel(ctx, text, 384, 66, 730);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   const board = put(parent, new THREE.PlaneGeometry(0.72, 0.12), new THREE.MeshBasicMaterial({ map: texture }), 0, y, z);
@@ -139,7 +140,7 @@ export class SpecimenCabinets {
     g.add(this.frog);
     this.clickable(this.frog, { frog: true, name: 'กบ (คลิกเพื่อจับ)' });
     this.manager.supplyMeshes.frog = this.frog;
-    sign(g, '🐸 ตู้เลี้ยงกบ: เปิดฝาแล้วจับกบ', '#4ade80', TOP + 0.8, -0.2);
+    sign(g, ':frog: ตู้เลี้ยงกบ: เปิดฝาแล้วจับกบ', '#4ade80', TOP + 0.8, -0.2);
   }
 
   buildFridge() {
@@ -173,7 +174,7 @@ export class SpecimenCabinets {
     g.add(this.lungs);
     this.clickable(this.lungs, { lungs: true, name: 'ปอดหมู (คลิกเพื่อหยิบ)' });
     this.manager.supplyMeshes.lungs = this.lungs;
-    sign(g, '🫁 ตู้เย็นเก็บตัวอย่าง: ปอดหมู', '#f9a8d4', 1.92, 0.27);
+    sign(g, ':lungs: ตู้เย็นเก็บตัวอย่าง: ปอดหมู', '#f9a8d4', 1.92, 0.27);
   }
 
   say(object, text, color = '#0f7b6c') {

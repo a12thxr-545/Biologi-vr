@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drawLabel } from './icons.js';
 import * as art from './microscopeArt.js';
 import { compact } from './models/compact.js';
 import { BIOLOGY_DATA } from './quizData.js';
@@ -270,7 +271,7 @@ export class MicroscopeStation {
 
     ctx.fillStyle = '#0369a1';
     ctx.font = 'bold 24px sans-serif';
-    ctx.fillText('📖 สมุดปฏิบัติการชีววิทยา', 30, 45);
+    drawLabel(ctx, ':book: สมุดปฏิบัติการชีววิทยา', 30, 45);
 
     ctx.fillStyle = '#334155';
     ctx.font = '18px sans-serif';
@@ -390,7 +391,7 @@ export class MicroscopeStation {
       ctx.fillStyle = '#64748b';
       ctx.font = 'bold 28px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('💡 ไฟส่องกล้องปิดอยู่ (คลิกที่สวิตช์ไฟที่ฐานกล้องเพื่อเปิดไฟ)', w / 2, h / 2);
+      drawLabel(ctx, ':bulb: ไฟส่องกล้องปิดอยู่ (คลิกที่สวิตช์ไฟที่ฐานกล้องเพื่อเปิดไฟ)', w / 2, h / 2);
       return;
     }
 
@@ -557,7 +558,7 @@ export class MicroscopeStation {
     ctx.font = 'bold 28px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(label, 160, 52, 286);
+    drawLabel(ctx, label, 160, 52, 286);
 
     const tex = new THREE.CanvasTexture(canvas);
     const mesh = new THREE.Mesh(
@@ -632,7 +633,7 @@ export class MicroscopeStation {
     headerPlane.position.set(-0.18, 0.60, panelZ);
     this.vrOcularCockpit.add(headerPlane);
 
-    this.createVRButtonMesh(this.vrOcularCockpit, '✕ ออกจากกล้อง', 0.49, 0.60, panelZ, 0.34, 0.135, '#991b1b', '#fca5a5', {
+    this.createVRButtonMesh(this.vrOcularCockpit, ':close: ออกจากกล้อง', 0.49, 0.60, panelZ, 0.34, 0.135, '#991b1b', '#fca5a5', {
       vrOcularAction: 'exit_vr_ocular',
       name: 'ออกจากกล้องจุลทรรศน์ กลับสู่ห้องเรียน'
     });
@@ -647,7 +648,7 @@ export class MicroscopeStation {
     hctx.font = 'bold 24px sans-serif';
     hctx.textAlign = 'center';
     hctx.textBaseline = 'middle';
-    hctx.fillText('🎮 ยกจอยซ้ายดูเมนูควบคุม • ก้านซ้าย: เลื่อนสไลด์ • ก้านขวา: ปรับโฟกัส • กด B/Y/Grip ออก', 512, 38);
+    drawLabel(hctx, ':gamepad: ยกจอยซ้ายดูเมนูควบคุม • ก้านซ้าย: เลื่อนสไลด์ • ก้านขวา: ปรับโฟกัส • กด B/Y/Grip ออก', 512, 38);
     const hintPlane = new THREE.Mesh(
       new THREE.PlaneGeometry(1.16, 0.085),
       new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(hintCanvas), transparent: true })
@@ -664,7 +665,7 @@ export class MicroscopeStation {
     mctx.fillStyle = '#38bdf8';
     mctx.font = 'bold 40px sans-serif';
     mctx.textAlign = 'center';
-    mctx.fillText('🔬 เมนูควบคุมกล้องจุลทรรศน์', 480, 68);
+    drawLabel(mctx, ':microscope: เมนูควบคุมกล้องจุลทรรศน์', 480, 68);
     mctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
     mctx.lineWidth = 3;
     mctx.beginPath();
@@ -680,15 +681,15 @@ export class MicroscopeStation {
     this.vrOcularMenu.add(menuBacking);
 
     // Row 1 (Specimen, Stain, Magnification)
-    this.createVRButtonMesh(this.vrOcularMenu, '🧪 สไลด์', -0.36, 0.25, 0.008, 0.32, 0.115, '#0f172a', '#38bdf8', {
+    this.createVRButtonMesh(this.vrOcularMenu, ':flask: สไลด์', -0.36, 0.25, 0.008, 0.32, 0.115, '#0f172a', '#38bdf8', {
       vrOcularAction: 'next_specimen',
       name: 'เปลี่ยนสไลด์ตัวอย่างถัดไป'
     });
-    this.createVRButtonMesh(this.vrOcularMenu, '💧 สีย้อม', 0.0, 0.25, 0.008, 0.32, 0.115, '#0f172a', '#a855f7', {
+    this.createVRButtonMesh(this.vrOcularMenu, ':drop: สีย้อม', 0.0, 0.25, 0.008, 0.32, 0.115, '#0f172a', '#a855f7', {
       vrOcularAction: 'next_stain',
       name: 'เปลี่ยนสารย้อมสีบนสไลด์'
     });
-    this.createVRButtonMesh(this.vrOcularMenu, '🔍 กำลังขยาย', 0.36, 0.25, 0.008, 0.32, 0.115, '#0f172a', '#0ea5e9', {
+    this.createVRButtonMesh(this.vrOcularMenu, ':search: กำลังขยาย', 0.36, 0.25, 0.008, 0.32, 0.115, '#0f172a', '#0ea5e9', {
       vrOcularAction: 'cycle_mag',
       name: 'เปลี่ยนกำลังขยายเลนส์ (4x/10x/40x/100x)'
     });
@@ -716,21 +717,21 @@ export class MicroscopeStation {
     });
 
     // Row 3 (Tools: Micrometer, Light, Snap Photo)
-    this.createVRButtonMesh(this.vrOcularMenu, '📏 ไมโครมิเตอร์', -0.36, -0.07, 0.008, 0.32, 0.115, '#0f172a', '#10b981', {
+    this.createVRButtonMesh(this.vrOcularMenu, ':ruler: ไมโครมิเตอร์', -0.36, -0.07, 0.008, 0.32, 0.115, '#0f172a', '#10b981', {
       vrOcularAction: 'toggle_micrometer',
       name: 'เปิด/ปิด ไม้บรรทัดไมโครมิเตอร์'
     });
-    this.createVRButtonMesh(this.vrOcularMenu, '💡 ไฟกล้อง', 0.0, -0.07, 0.008, 0.32, 0.115, '#0f172a', '#eab308', {
+    this.createVRButtonMesh(this.vrOcularMenu, ':bulb: ไฟกล้อง', 0.0, -0.07, 0.008, 0.32, 0.115, '#0f172a', '#eab308', {
       vrOcularAction: 'toggle_power',
       name: 'เปิด/ปิด ไฟกล้องจุลทรรศน์'
     });
-    this.createVRButtonMesh(this.vrOcularMenu, '📸 บันทึกภาพ', 0.36, -0.07, 0.008, 0.32, 0.115, '#14532d', '#22c55e', {
+    this.createVRButtonMesh(this.vrOcularMenu, ':camera: บันทึกภาพ', 0.36, -0.07, 0.008, 0.32, 0.115, '#14532d', '#22c55e', {
       vrOcularAction: 'snap_photo',
       name: 'บันทึกภาพเซลล์ลงสมุดแล็บ'
     });
 
     // Row 4 (Prominent Full-Width Exit Button on Wrist Menu)
-    this.createVRButtonMesh(this.vrOcularMenu, '⬅️ ออกจากกล้อง (กลับห้องเรียน)', 0, -0.25, 0.008, 0.96, 0.125, '#991b1b', '#fca5a5', {
+    this.createVRButtonMesh(this.vrOcularMenu, ':back: ออกจากกล้อง (กลับห้องเรียน)', 0, -0.25, 0.008, 0.96, 0.125, '#991b1b', '#fca5a5', {
       vrOcularAction: 'exit_vr_ocular',
       name: 'ออกจากกล้องจุลทรรศน์ กลับสู่ห้องเรียน'
     });
@@ -780,7 +781,7 @@ export class MicroscopeStation {
     const mag = this.currentObjective * 10;
     const focusError = Math.abs(this.focusValue - 50);
     const isSharp = focusError < 3;
-    const focusText = isSharp ? '✓ โฟกัสคมชัดสมบูรณ์' : focusError < 8 ? '⚡ ใกล้ชัดแล้ว' : '⚠️ ภาพเบลอ (ปรับโฟกัส)';
+    const focusText = isSharp ? ':check: โฟกัสคมชัดสมบูรณ์' : focusError < 8 ? ':bolt: ใกล้ชัดแล้ว' : ':warn: ภาพเบลอ (ปรับโฟกัส)';
     const stainLabel = this.currentStain === 'none' ? 'ไม่ย้อมสี' : this.currentStain === 'iodine' ? 'ไอโอดีน' : 'เมทิลีนบลู';
 
     ctx.clearRect(0, 0, 1024, 190);
@@ -793,7 +794,7 @@ export class MicroscopeStation {
 
     ctx.fillStyle = isSharp ? '#34d399' : '#fbbf24';
     ctx.font = 'bold 24px sans-serif';
-    ctx.fillText(`กำลังขยาย ${mag}x  |  สีย้อม: ${stainLabel}  |  ${focusText}`, 512, 98);
+    drawLabel(ctx, `กำลังขยาย ${mag}x  |  สีย้อม: ${stainLabel}  |  ${focusText}`, 512, 98);
 
     // Live Focus Clarity Progress Bar
     const barX = 112;

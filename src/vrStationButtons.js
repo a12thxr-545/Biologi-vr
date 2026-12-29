@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drawLabel, plain } from './icons.js';
 
 /**
  * In-world buttons for the experiment tables. The HTML panel is not drawn in a
@@ -24,7 +25,7 @@ export function addStationButtons(station, list) {
     ctx.font = 'bold 44px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(label, 192, 66, 350);
+    drawLabel(ctx, label, 192, 66, 350);
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     const button = new THREE.Mesh(
@@ -34,7 +35,7 @@ export function addStationButtons(station, list) {
     // Along the front edge of the table, tipped up toward the student
     button.position.set((i - (list.length - 1) / 2) * width, 0.06, 0.53);
     button.rotation.x = -0.85;
-    button.userData = { name: label, stationButton: press };
+    button.userData = { name: plain(label), stationButton: press };
     row.add(button);
     station.interactiveObjects.push(button);
   });

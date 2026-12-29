@@ -90,7 +90,7 @@ def start_https():
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.load_cert_chain(*files)
     except (OSError, subprocess.CalledProcessError) as e:
-        print(f"⚠️  เปิด HTTPS ไม่ได้: {e}")
+        print(f"เปิด HTTPS ไม่ได้: {e}")
         return None
     SecureServer.context = context
     for port in range(HTTPS_PORT, HTTPS_PORT + 10):
@@ -113,28 +113,28 @@ def run():
             break
         except OSError as e:
             if e.errno == 48: # Address already in use
-                print(f"⚠️  พอร์ต {port} กำลังถูกใช้งานอยู่ กำลังลองพอร์ต {port + 1}...")
+                print(f"พอร์ต {port} กำลังถูกใช้งานอยู่ กำลังลองพอร์ต {port + 1}...")
                 port += 1
             else:
                 raise e
 
     if not httpd:
-        print(f"❌ ไม่สามารถเปิดเซิร์ฟเวอร์ได้เนื่องจากพอร์ต 8080-8089 ถูกใช้งานทั้งหมด")
+        print(f"ไม่สามารถเปิดเซิร์ฟเวอร์ได้เนื่องจากพอร์ต 8080-8089 ถูกใช้งานทั้งหมด")
         sys.exit(1)
 
     headset_url = start_https()
 
     with httpd:
         print("\n" + "="*60)
-        print("🧬 BioVerse VR: Biology Classroom & Lab Server Started")
+        print("BioVerse VR: Biology Classroom & Lab Server Started")
         print("="*60)
-        print(f"🌐 Local URL:    http://localhost:{port}")
+        print(f"Local URL:    http://localhost:{port}")
         if headset_url:
-            print(f"🥽 Meta Quest:   {headset_url}")
+            print(f"Meta Quest:   {headset_url}")
             print("                 (แว่นต้องอยู่ Wi-Fi เดียวกัน ครั้งแรกกด Advanced -> Proceed)")
         else:
-            print("🥽 Meta Quest:   เปิด HTTPS ไม่ได้ (ต้องมี openssl และเชื่อมต่อเครือข่าย)")
-        print(f"💻 Desktop Mode: เปิดผ่าน Chrome, Edge, Safari, Firefox ได้ทันที")
+            print("Meta Quest:   เปิด HTTPS ไม่ได้ (ต้องมี openssl และเชื่อมต่อเครือข่าย)")
+        print(f"Desktop Mode: เปิดผ่าน Chrome, Edge, Safari, Firefox ได้ทันที")
         print("="*60)
         print("กด Ctrl+C เพื่อหยุดการทำงาน\n")
         try:

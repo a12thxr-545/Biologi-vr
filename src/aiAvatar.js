@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drawLabel, plain } from './icons.js';
 import { sound } from './audio.js';
 import { TeacherModel } from './models/teacher.js';
 
@@ -32,7 +33,7 @@ export class AIAvatar {
     this.group.add(this.bodyGroup);
 
     this.createSpeechBubble();
-    this.updateSpeechBubble('🤖 ดร.ไบโอ (AI อาจารย์ผู้ช่วย)', this.currentMessage);
+    this.updateSpeechBubble(':teacher: ดร.ไบโอ (AI อาจารย์ผู้ช่วย)', this.currentMessage);
     this.teacher.play('wave', 3);
   }
 
@@ -89,13 +90,13 @@ export class AIAvatar {
     ctx.fillStyle = '#38bdf8';
     ctx.font = 'bold 30px sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText(speakerTitle, 44, 60);
+    drawLabel(ctx, speakerTitle, 44, 60);
 
     // Hint tag top-right
     ctx.fillStyle = '#34d399';
     ctx.font = 'bold 22px sans-serif';
     ctx.textAlign = 'right';
-    ctx.fillText('💡 คลิกเพื่อรับคำแนะนำเพิ่มเติม', w - 44, 58);
+    drawLabel(ctx, ':bulb: คลิกเพื่อรับคำแนะนำเพิ่มเติม', w - 44, 58);
 
     // Wrapped Thai advice text
     ctx.fillStyle = '#f8fafc';
@@ -151,11 +152,12 @@ export class AIAvatar {
   setGuidanceHint(message) {
     // A direct answer stays up briefly; step hints otherwise always refresh
     if (!message || this.replyTimer > 0.5) return;
+    message = plain(message);
     this.currentMessage = message;
     // Explain the new step aloud; point at the supply bench when equipment is needed
     this.talkTimer = 3.5;
     if (message.includes('โต๊ะเบิก') && !this.teacher.action) this.teacher.play('point', 2.6);
-    this.updateSpeechBubble('🤖 ดร.ไบโอ (คำแนะนำการทดลอง)', message);
+    this.updateSpeechBubble(':teacher: ดร.ไบโอ (คำแนะนำการทดลอง)', message);
   }
 
   getContextualAdvice(playerPos, questManager, setupManager) {
@@ -248,7 +250,7 @@ export class AIAvatar {
     this.currentMessage = text;
     this.talkTimer = 3.5;
     this.replyTimer = 3.5;
-    this.updateSpeechBubble('🤖 ดร.ไบโอ (AI อาจารย์ผู้ช่วย)', text);
+    this.updateSpeechBubble(':teacher: ดร.ไบโอ (AI อาจารย์ผู้ช่วย)', text);
     sound.playClick();
   }
 

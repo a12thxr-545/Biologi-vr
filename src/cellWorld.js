@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drawLabel } from './icons.js';
 import { BIOLOGY_DATA } from './quizData.js';
 import { sound } from './audio.js';
 
@@ -140,7 +141,7 @@ export class CellWorld {
     ctx.fillStyle = '#fef08a';
     ctx.font = 'bold 32px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('⚡ เติม Glucose + O2', 256, 55);
+    drawLabel(ctx, ':bolt: เติม Glucose + O2', 256, 55);
     ctx.font = '24px sans-serif';
     ctx.fillText('ผลิตพลังงาน ATP', 256, 95);
 
@@ -301,7 +302,7 @@ export class CellWorld {
     ctx.fillStyle = '#a7f3d0';
     ctx.font = 'bold 30px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('☀️ สลับแสงแดด (Photosynthesis)', 256, 55);
+    drawLabel(ctx, ':sun: สลับแสงแดด (Photosynthesis)', 256, 55);
     ctx.font = '22px sans-serif';
     ctx.fillText('สร้างน้ำตาลและออกซิเจน O2', 256, 95);
 
@@ -376,7 +377,7 @@ export class CellWorld {
     ctx.fillStyle = '#00ffcc';
     ctx.font = 'bold 32px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('🌌 โลกมหัศจรรย์ภายในเซลล์ (Inside Eukaryotic Cell)', 512, 60);
+    drawLabel(ctx, ':cell: โลกมหัศจรรย์ภายในเซลล์ (Inside Eukaryotic Cell)', 512, 60);
 
     ctx.fillStyle = '#ffffff';
     ctx.font = '22px sans-serif';
@@ -387,7 +388,7 @@ export class CellWorld {
 
     ctx.fillStyle = '#facc15';
     ctx.font = 'bold 24px sans-serif';
-    ctx.fillText('💡 กดปุ่มที่แต่ละออร์แกเนลล์เพื่อเริ่มการทดลอง!', 512, 330);
+    drawLabel(ctx, ':bulb: กดปุ่มที่แต่ละออร์แกเนลล์เพื่อเริ่มการทดลอง!', 512, 330);
 
     const tex = new THREE.CanvasTexture(canvas);
     const hudMesh = new THREE.Mesh(
@@ -424,7 +425,7 @@ export class CellWorld {
     ctx.fillStyle = '#fca5a5';
     ctx.font = 'bold 34px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('🚪 ออกจากเซลล์กลับสู่ห้องแล็บ', 256, 55);
+    drawLabel(ctx, ':door: ออกจากเซลล์กลับสู่ห้องแล็บ', 256, 55);
     ctx.font = '22px sans-serif';
     ctx.fillText('(RETURN TO LAB)', 256, 95);
 

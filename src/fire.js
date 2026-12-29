@@ -93,7 +93,7 @@ export class FireSystem {
       warmest.y = thing.box.max.y;
       if (Math.floor(now * 3) !== Math.floor(before * 3)) flames.smoke(warmest, 0.15 + closeness * 0.3);
       if (before === 0 || Math.floor(now / 6) !== Math.floor(before / 6)) {
-        fx.label(warmest.clone().setY(this.top + 0.3), `⚠ ${thing.name}ใกล้ไฟเกินไป รีบย้ายออก`, '#b91c1c', 0.6);
+        fx.label(warmest.clone().setY(this.top + 0.3), `:warn: ${thing.name}ใกล้ไฟเกินไป รีบย้ายออก`, '#b91c1c', 0.6);
       }
       if (now > GRACE && Math.random() < CHANCE * (0.25 + 0.75 * closeness) * delta) return this.ignite(thing, warmest);
     }
@@ -114,7 +114,7 @@ export class FireSystem {
     if (app.isLookingThroughEyepiece || app.microStation.vrOcularMode) app.toggleEyepieceView(false);
     sound.playFlameFlare();
     app.wellness?.fireAlert(true);
-    app.updateGuidanceBanner(`🔥 ${thing.name}ติดไฟ! ไปหยิบถังดับเพลิงที่ผนังหลังห้อง แล้วกดค้างฉีดที่ฐานไฟ`);
+    app.updateGuidanceBanner(`:flame: ${thing.name}ติดไฟ! ไปหยิบถังดับเพลิงที่ผนังหลังห้อง แล้วกดค้างฉีดที่ฐานไฟ`);
   }
 
   addSpot(x, z, thing = null) {
@@ -195,7 +195,7 @@ export class FireSystem {
     app.aiAvatar.play('cheer', 2.6);
     app.wellness?.fireAlert(false);
     fx.label(new THREE.Vector3(station.basePosition.x, this.top + 0.55, station.basePosition.z), message, '#0f7b6c', 1);
-    app.updateGuidanceBanner(`🧯 ${message} นำถังไปแขวนคืน แล้วเริ่มการทดลองใหม่ได้เลย`);
+    app.updateGuidanceBanner(`:extinguisher: ${message} นำถังไปแขวนคืน แล้วเริ่มการทดลองใหม่ได้เลย`);
     this.restoreLight();
     this.tidy = 6;
   }

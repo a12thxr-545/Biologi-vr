@@ -1,4 +1,5 @@
 import { EQUIPMENT_ITEMS, EQUIPMENT_COUNT } from './equipmentSetup.js';
+import { icon, labelHtml } from './icons.js';
 import { labQuest } from './labQuest.js';
 import { BIOLOGY_DATA } from './quizData.js';
 import { LUNG_CONDITIONS } from './lungStation.js';
@@ -11,12 +12,12 @@ import { FROG_STEPS, FROG_HELP, SYSTEMS, ORGANS } from './frogStation.js';
  */
 
 const STATIONS = [
-  { id: 'microscope', key: 'microStation', icon: '🔬', tab: 'กล้อง' },
-  { id: 'burn', key: 'burnStation', icon: '🔥', tab: 'เผาอาหาร' },
-  { id: 'heart', key: 'heartStation', icon: '❤️', tab: 'ผ่าหัวใจ' },
-  { id: 'dna', key: 'dnaStation', icon: '🧬', tab: 'สกัด DNA' },
-  { id: 'lungs', key: 'lungStation', icon: '🫁', tab: 'ปอดหมู' },
-  { id: 'frog', key: 'frogStation', icon: '🐸', tab: 'ผ่ากบ' }
+  { id: 'microscope', key: 'microStation', icon: 'microscope', tab: 'กล้อง' },
+  { id: 'burn', key: 'burnStation', icon: 'flame', tab: 'เผาอาหาร' },
+  { id: 'heart', key: 'heartStation', icon: 'heart', tab: 'ผ่าหัวใจ' },
+  { id: 'dna', key: 'dnaStation', icon: 'dna', tab: 'สกัด DNA' },
+  { id: 'lungs', key: 'lungStation', icon: 'lungs', tab: 'ปอดหมู' },
+  { id: 'frog', key: 'frogStation', icon: 'frog', tab: 'ผ่ากบ' }
 ];
 
 export class MissionHUD {
@@ -128,7 +129,7 @@ export class MissionHUD {
   button(label, fn, { on = false, primary = false, disabled = false } = {}) {
     const i = this.actions.push({ fn, disabled }) - 1;
     const key = i < 9 ? ` title="คีย์ ${i + 1}"` : '';
-    return `<button class="act${on ? ' on' : ''}${primary ? ' primary' : ''}" data-act="${i}"${key}${disabled ? ' disabled' : ''}>${label}</button>`;
+    return `<button class="act${on ? ' on' : ''}${primary ? ' primary' : ''}" data-act="${i}"${key}${disabled ? ' disabled' : ''}>${labelHtml(label)}</button>`;
   }
 
   goTo(x, z, pitch = -0.42, eye = 1.65, yaw = 0) {
@@ -169,7 +170,7 @@ export class MissionHUD {
 
   render() {
     this.actions = [];
-    const tabs = STATIONS.map(s => `<button class="tab${this.open && s.id === this.selected ? ' active' : ''}${this.app[s.key].isPlaced ? '' : ' todo'}" data-tab="${s.id}"><b>${s.icon}</b>${s.tab}</button>`).join('');
+    const tabs = STATIONS.map(s => `<button class="tab${this.open && s.id === this.selected ? ' active' : ''}${this.app[s.key].isPlaced ? '' : ' todo'}" data-tab="${s.id}"><b>${icon(s.icon)}</b>${s.tab}</button>`).join('');
     let body = '';
     if (this.open) {
       const info = STATIONS.find(s => s.id === this.selected);
@@ -209,7 +210,7 @@ export class MissionHUD {
         ${this.button('เปลี่ยนสไลด์', () => { st.setSpecimen(this.nextSpecimen(st)); labQuest.completeTask('slide'); })}
         ${this.button('หยดสีย้อม', () => { st.applyStain(st.currentStain === 'iodine' ? 'methyleneBlue' : 'iodine'); labQuest.completeTask('stain'); }, { on: st.currentStain !== 'none' })}
         ${this.button(`เลนส์ ${st.currentObjective}x`, () => this.use(st, d => d.isNosepiece))}
-        ${this.button('👁️ ก้มส่องกล้อง', () => this.app.toggleEyepieceView(true), { primary: true })}
+        ${this.button(':eye: ก้มส่องกล้อง', () => this.app.toggleEyepieceView(true), { primary: true })}
       </div>
       <div class="note">ตัวอย่าง: ${BIOLOGY_DATA.specimens[st.currentSpecimen]?.nameTh ?? st.currentSpecimen}</div>`;
   }
@@ -280,13 +281,13 @@ export class MissionHUD {
         <p><b>ขั้นที่ ${st.step + 1}/6: ${FROG_STEPS[st.step]}</b></p>
         <div class="note">${FROG_HELP[st.step]}</div>
         <div class="row" style="margin-top:10px">${this.button('เริ่มใหม่', () => this.resetFrog(st))}
-          ${st.cutStarted ? '' : this.button('🐸 หยิบกบคืน', () => this.app.takeFrogBack())}</div>
+          ${st.cutStarted ? '' : this.button(':frog: หยิบกบคืน', () => this.app.takeFrogBack())}</div>
         <p style="margin-top:8px">คลิกซ้ำเร็ว ๆ เพื่อวางเครื่องมือ · Esc หรือคลิกขวาเพื่อเก็บเข้าที่</p>`;
     }
     if (st.quiz) {
       const answered = st.quiz.answer !== null;
       return `<span class="score">ตอบถูก ${st.score.right}/${st.score.total}</span><h3>หา “${ORGANS[st.quiz.target].name}”</h3>
-        <p>${answered ? (st.quiz.answer === st.quiz.target ? '✓ ถูกต้อง!' : `✗ ที่คลิกคือ${ORGANS[st.quiz.answer].name}`) : 'คลิกอวัยวะบนตัวกบ'}</p>
+        <p>${answered ? labelHtml(st.quiz.answer === st.quiz.target ? ':check: ถูกต้อง!' : `:close: ที่คลิกคือ${ORGANS[st.quiz.answer].name}`) : 'คลิกอวัยวะบนตัวกบ'}</p>
         <div class="row" style="margin-top:10px">${this.button('ข้อต่อไป', () => st.startQuiz(), { primary: true })}${this.button('เลิกทาย', () => st.endQuiz())}</div>`;
     }
     const organ = st.selected && ORGANS[st.selected];

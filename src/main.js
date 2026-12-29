@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { icon, setLabel } from './icons.js';
 import { VRButton } from './vrButton.js';
 
 import { ClassroomScene } from './labScene.js';
@@ -195,16 +196,16 @@ class BioVerseApp {
 
   /** What the HTML panel offers, as buttons on the tables for headset players. */
   buildVRStationButtons() {
-    const again = st => ['🔄 เริ่มใหม่', () => st.reset()];
+    const again = st => [':refresh: เริ่มใหม่', () => st.reset()];
     const frog = this.frogStation;
     const lungs = this.lungStation;
     return [
       ...[this.burnStation, this.heartStation, this.dnaStation].map(st => addStationButtons(st, [again(st)])),
       addStationButtons(frog, [
         again(frog),
-        ['🐸 หยิบคืน', () => this.takeFrogBack()],
-        ['🏷️ ป้ายชื่อ', () => frog.toggleLabels()],
-        ['❓ ทายอวัยวะ', () => (frog.quiz ? frog.endQuiz() : frog.startQuiz())]
+        [':frog: หยิบคืน', () => this.takeFrogBack()],
+        [':tag: ป้ายชื่อ', () => frog.toggleLabels()],
+        [':help: ทายอวัยวะ', () => (frog.quiz ? frog.endQuiz() : frog.startQuiz())]
       ]),
       addStationButtons(lungs, [
         ...Object.entries(LUNG_CONDITIONS).map(([id, c]) => [c.label, () => lungs.setCondition(id)]),
@@ -374,7 +375,7 @@ class BioVerseApp {
 
     if (visible) {
       this.updateGuidanceBanner(inLab
-        ? '🧪 ห้องแล็บวิจัย: สำรวจตู้ดูดควัน เครื่องปั่นเหวี่ยง จอวัดผล และอุปกรณ์ความปลอดภัย (กด L เพื่อสลับห้อง)'
+        ? ':flask: ห้องแล็บวิจัย: สำรวจตู้ดูดควัน เครื่องปั่นเหวี่ยง จอวัดผล และอุปกรณ์ความปลอดภัย (กด L เพื่อสลับห้อง)'
         : null);
     }
     this.updateRoomUI();
@@ -421,7 +422,7 @@ class BioVerseApp {
     const btn = document.getElementById('room-switch-btn');
     if (title) title.textContent = isLab ? 'ห้องปฏิบัติการวิจัยชีววิทยา' : 'ห้องปฏิบัติการชีววิทยา';
     if (tag) tag.textContent = isLab ? 'Research Lab · 3D & VR' : '3D & VR Classroom';
-    if (icon) icon.textContent = isLab ? '🏫' : '🧪';
+    if (icon) icon.setAttribute('href', isLab ? '#ic-school' : '#ic-flask');
     if (label) label.textContent = isLab ? 'กลับห้องเรียน' : 'ห้องแล็บใหม่';
     if (btn) btn.title = isLab ? 'กลับไปห้องเรียนเดิม (คีย์ L)' : 'ไปห้องปฏิบัติการวิจัยใหม่ (คีย์ L)';
   }
@@ -429,7 +430,7 @@ class BioVerseApp {
   updateGuidanceBanner(customMessage = null) {
     const msg = customMessage || this.setupManager?.getGuidanceText() || '';
     const banner = document.getElementById('guidance-banner');
-    if (banner && msg) banner.textContent = msg;
+    if (banner && msg) setLabel(banner, msg);
     this.vrControls?.setHandMenuGuidance(msg);
     if (msg) this.aiAvatar?.setGuidanceHint(msg);
   }
@@ -462,7 +463,7 @@ class BioVerseApp {
         sound.isMuted = !sound.isMuted;
         const audioBtn = document.getElementById('audio-toggle-btn');
         const audioIcon = document.getElementById('audio-icon');
-        if (audioIcon) audioIcon.textContent = sound.isMuted ? '🔇' : '🔊';
+        if (audioIcon) audioIcon.setAttribute('href', sound.isMuted ? '#ic-mute' : '#ic-volume');
         if (audioBtn) audioBtn.style.color = sound.isMuted ? '#ef4444' : '#e2e8f0';
         this.vrControls.refreshAudioLabel();
       }
@@ -896,11 +897,12 @@ class BioVerseApp {
     if (focusBadge) {
       const focusError = Math.abs(this.microStation.focusValue - 50);
       const isSharp = focusError < 3;
-      focusBadge.textContent = isSharp
-        ? '✓ โฟกัสคมชัดสมบูรณ์'
+      const focusText = isSharp
+        ? ':check: โฟกัสคมชัดสมบูรณ์'
         : focusError < 8
-        ? '⚡ ใกล้โฟกัสแล้ว'
-        : '⚠️ ภาพเบลอ (หมุนปรับโฟกัส)';
+        ? ':bolt: ใกล้โฟกัสแล้ว'
+        : ':warn: ภาพเบลอ (หมุนปรับโฟกัส)';
+      setLabel(focusBadge, focusText);
       focusBadge.classList.toggle('blur', !isSharp);
 
       const needle = document.getElementById('eye-focus-meter-needle');
@@ -933,7 +935,7 @@ class BioVerseApp {
     if (audioBtn) {
       audioBtn.addEventListener('click', () => {
         sound.isMuted = !sound.isMuted;
-        if (audioIcon) audioIcon.textContent = sound.isMuted ? '🔇' : '🔊';
+        if (audioIcon) audioIcon.setAttribute('href', sound.isMuted ? '#ic-mute' : '#ic-volume');
         audioBtn.style.color = sound.isMuted ? '#ef4444' : '#e2e8f0';
       });
     }
@@ -1086,7 +1088,7 @@ class BioVerseApp {
     if (microBtn) {
       microBtn.addEventListener('click', () => {
         const on = this.microStation.toggleMicrometer();
-        microBtn.textContent = on ? '📏 ไมโครมิเตอร์: เปิด' : '📏 ไมโครมิเตอร์: ปิด';
+        setLabel(microBtn, `:ruler: ไมโครมิเตอร์: ${on ? 'เปิด' : 'ปิด'}`);
         microBtn.classList.toggle('active', on);
       });
     }
@@ -1121,8 +1123,8 @@ class BioVerseApp {
     if (snapBtn) {
       snapBtn.addEventListener('click', () => {
         this.recordMicroscopeObservation();
-        snapBtn.textContent = '✓ บันทึกภาพแล้ว!';
-        setTimeout(() => { snapBtn.textContent = '📸 บันทึกภาพลงสมุด'; }, 1500);
+        setLabel(snapBtn, ':check: บันทึกภาพแล้ว!');
+        setTimeout(() => { setLabel(snapBtn, ':camera: บันทึกภาพลงสมุด'); }, 1500);
       });
     }
   }
@@ -1183,9 +1185,9 @@ class BioVerseApp {
     if (this.recordedObservations.length === 0) {
       body.innerHTML = `
         <div style="text-align: center; padding: 40px; color: #94a3b8;">
-          <div style="font-size: 3rem; margin-bottom: 12px;">🔬</div>
+          <div style="font-size: 3rem; margin-bottom: 12px;">${icon('microscope')}</div>
           <div style="font-size: 1.1rem; color: #ffffff; margin-bottom: 8px;">ยังไม่มีภาพบันทึกผลการทดลอง</div>
-          <div>เมื่อเดินไปที่โต๊ะกล้องจุลทรรศน์แล้วก้มส่องกล้อง ให้กดปุ่ม <strong>"📸 บันทึกภาพลงสมุด"</strong> เพื่อเก็บภาพถ่ายเซลล์ลงในสมุดรายงาน</div>
+          <div>เมื่อเดินไปที่โต๊ะกล้องจุลทรรศน์แล้วก้มส่องกล้อง ให้กดปุ่ม <strong>"${icon('camera')} บันทึกภาพลงสมุด"</strong> เพื่อเก็บภาพถ่ายเซลล์ลงในสมุดรายงาน</div>
         </div>
       `;
       return;
@@ -1193,7 +1195,7 @@ class BioVerseApp {
 
     let html = `
       <div style="margin-bottom: 16px; color: #38bdf8; font-weight: bold;">
-        📊 ตารางบันทึกผลการส่องกล้องจุลทรรศน์ (${this.recordedObservations.length} ตัวอย่าง):
+        ${icon('chart')} ตารางบันทึกผลการส่องกล้องจุลทรรศน์ (${this.recordedObservations.length} ตัวอย่าง):
       </div>
       <div class="obs-grid">
     `;
@@ -1242,7 +1244,7 @@ class BioVerseApp {
     if (questionIdx >= BIOLOGY_DATA.quiz.length) {
       container.innerHTML = `
         <div style="text-align: center; padding: 20px;">
-          <h2 style="color: #10b981;">🎉 ทดสอบเสร็จสิ้น!</h2>
+          <h2 style="color: #10b981;">${icon('award')} ทดสอบเสร็จสิ้น!</h2>
           <p style="font-size: 20px; color: #ffffff; margin-top: 10px;">คุณได้คะแนน: <strong>${currentScore} / ${BIOLOGY_DATA.quiz.length}</strong></p>
           <p style="color: #94a3b8; margin-top: 8px;">ยอดเยี่ยม! คุณได้ศึกษาและทดลองปฏิบัติการทางชีววิทยาเสมือนจริงเรียบร้อยแล้ว</p>
           <button id="quiz-restart-btn" class="minimal-btn" style="margin: 20px auto 0; background: #0284c7; color: #fff;">ทดสอบอีกครั้ง</button>
@@ -1285,7 +1287,7 @@ class BioVerseApp {
         feedbackEl.style.display = 'block';
         feedbackEl.innerHTML = `
           <div style="color: ${isCorrect ? '#10b981' : '#ef4444'}; font-weight: bold; margin-bottom: 6px;">
-            ${isCorrect ? '✓ ถูกต้อง!' : '✗ ยังไม่ถูกต้อง'}
+            ${isCorrect ? `${icon('check')} ถูกต้อง!` : `${icon('close')} ยังไม่ถูกต้อง`}
           </div>
           <div style="color: #e2e8f0; line-height: 1.4;">${q.explanation}</div>
           <button id="quiz-next-btn" class="minimal-btn" style="margin-top: 14px; width: 100%; justify-content: center; background: #0284c7; color: #fff;">ข้อถัดไป >>></button>
