@@ -46,6 +46,10 @@ const ICONS = {
   wind: ['M12.800 19.600A2 2 0 1 0 14 16H2', 'M17.500 8a2.500 2.500 0 1 1 2 4H2', 'M9.800 4.400A2 2 0 1 1 11 8H2'],
   ill: [dot(12, 12, 10), 'M8 16.500c2-2 6-2 8 0', 'M8 9l2 1-2 1', 'M16 9l-2 1 2 1'],
 
+  trash: ['M3 6h18', 'M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6', 'M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2', 'M10 11v6', 'M14 11v6'],
+  goggles: ['M4 8h16a2 2 0 0 1 2 2v3a4 4 0 0 1-4 4h-2.500c-1.500 0-2-2-3.500-2s-2 2-3.500 2H6a4 4 0 0 1-4-4v-3a2 2 0 0 1 2-2Z', 'M6 11.500h2.500'],
+  nofood: ['M6 3v6a2.500 2.500 0 0 0 5 0V3', 'M8.500 3v18', 'M17.500 14V3c-2.500 1-3.500 4-3.500 7.500V14h3.500v7', 'M2.500 2.500l19 19'],
+
   // Actions and states
   compass: [dot(12, 12, 10), 'M16.200 7.800l-2.100 6.300-6.300 2.100 2.100-6.300Z'],
   target: [dot(12, 12, 9), dot(12, 12, 4), 'M12 12v.01'],
@@ -104,6 +108,20 @@ const sizeOf = ctx => parseFloat(/([\d.]+)px/.exec(ctx.font)[1]);
 export function labelWidth(ctx, label) {
   const size = sizeOf(ctx);
   return split(label).reduce((sum, part, i) => sum + (i % 2 ? size * 1.12 : ctx.measureText(part).width), 0);
+}
+
+export const hasIcon = name => name in ICONS;
+
+/** One icon centred on a point. */
+export function drawIcon(ctx, name, x, y, size, color) {
+  ctx.save();
+  ctx.translate(x - size / 2, y - size / 2);
+  ctx.scale(size / 24, size / 24);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.9;
+  ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.stroke((drawn[name] ??= new Path2D(ICONS[name].join(''))));
+  ctx.restore();
 }
 
 /** Like fillText, with the icons drawn in the text's colour and size. */

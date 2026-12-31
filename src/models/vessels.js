@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { compact } from './compact.js';
+import { specimen } from './specimens.js';
 import {
   mat, chrome, rubber, glassMat, liquidMat, put, rbox, cylinder, sphere, lathe, tube, canvasTexture
 } from './kit.js';
@@ -181,51 +182,52 @@ export function reagentBottle(color, height, capColor, label = null, plastic = f
   return compact(g);
 }
 
-/** Name, scientific name and a fact for each kind of specimen. */
-export const JARS = [
-  ['ไส้เดือนดิน', 'Lumbricus sp.', 'ลำตัวเป็นปล้อง หายใจผ่านผิวหนังที่ชุ่มชื้น'],
-  ['หมึกกล้วย', 'Loligo sp.', 'มีหัวใจ 3 ดวง และเลือดสีน้ำเงิน'],
-  ['เฟิน', 'Nephrolepis sp.', 'ไม่มีดอก สืบพันธุ์ด้วยสปอร์ใต้ใบ']
-];
+const jarLabels = {};
+function jarLabel({ key, th, latin }) {
+  return (jarLabels[key] ??= new THREE.MeshStandardMaterial({
+    roughness: 0.8,
+    map: canvasTexture(384, 160, (ctx, w, h) => {
+      ctx.fillStyle = '#f5edd6';
+      ctx.fillRect(0, 0, w, h);
+      // Old paper: stained towards the edges
+      const age = ctx.createRadialGradient(w / 2, h / 2, 40, w / 2, h / 2, w * 0.6);
+      age.addColorStop(0, 'rgba(150,105,45,0)');
+      age.addColorStop(1, 'rgba(150,105,45,0.32)');
+      ctx.fillStyle = age;
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#6d4a22';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(9, 9, w - 18, h - 18);
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(16, 16, w - 32, h - 32);
+      ctx.fillStyle = '#33230f';
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 52px sans-serif';
+      ctx.fillText(th, w / 2, 76, w - 50);
+      ctx.font = 'italic 34px serif';
+      ctx.fillText(latin, w / 2, 126, w - 50);
+    })
+  }));
+}
 
-/** Specimen jar with lid and a preserved sample floating inside. */
-export function specimenJar(tint, variant) {
+/** Tall specimen jar: thick glass, preserving fluid, ribbed lid and a sample (models/specimens.js) inside. */
+export function specimenJar(info, turn = 0) {
   const g = new THREE.Group();
-  put(g, lathe([[0.0001, 0], [0.082, 0.002], [0.09, 0.015], [0.09, 0.205], [0.087, 0.218], [0.074, 0.228], [0.072, 0.236]], 40), glassMat(tint, 0.22));
-  put(g, cylinder(0.084, 0.082, 0.19, 24), liquidMat(tint, 0.22), 0, 0.105, 0);
-  put(g, lathe([[0.0755, 0], [0.078, 0.002], [0.078, 0.024], [0.074, 0.029], [0.0001, 0.03]], 40), mat(0x20262d, 0.4, 0.3), 0, 0.23, 0);
-  const tag = canvasTexture(256, 128, (ctx, w, h) => {
-    ctx.fillStyle = '#f7f1dd';
-    ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#7c5a2e';
-    ctx.lineWidth = 5;
-    ctx.strokeRect(7, 7, w - 14, h - 14);
-    ctx.fillStyle = '#3b2a14';
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 36px sans-serif';
-    ctx.fillText(JARS[variant % 3][0], w / 2, 58, 226);
-    ctx.font = 'italic 25px sans-serif';
-    ctx.fillText(JARS[variant % 3][1], w / 2, 96, 226);
-  });
-  put(g, new THREE.CylinderGeometry(0.0905, 0.0905, 0.052, 20, 1, true, -0.62, 1.24), mat(0xe6dfc8, 0.8), 0, 0.045, 0);
-  closeUp(put(g, new THREE.CylinderGeometry(0.0911, 0.0911, 0.052, 20, 1, true, -0.62, 1.24), new THREE.MeshStandardMaterial({ map: tag, roughness: 0.8 }), 0, 0.045, 0));
-  const flesh = mat([0xd98b7a, 0xc9b458, 0x8fae6b][variant % 3], 0.65);
-  if (variant % 3 === 0) {
-    put(g, tube([[0, 0.04, 0], [0.025, 0.08, 0.01], [-0.02, 0.12, 0], [0.01, 0.165, 0]], 0.018), flesh);
-  } else if (variant % 3 === 1) {
-    const body = put(g, sphere(0.035), flesh, 0, 0.11, 0);
-    body.scale.set(0.8, 1.45, 0.8);
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2;
-      put(g, tube([[0, 0.085, 0], [Math.cos(a) * 0.04, 0.055, Math.sin(a) * 0.04], [Math.cos(a) * 0.05, 0.03, Math.sin(a) * 0.05]], 0.004, 8, 6), flesh);
-    }
-  } else {
-    put(g, cylinder(0.004, 0.005, 0.16, 8), flesh, 0, 0.1, 0);
-    for (let i = 0; i < 8; i++) {
-      const leaf = put(g, sphere(0.022, 10, 8), flesh, (i % 2 ? 0.025 : -0.025), 0.045 + i * 0.018, 0);
-      leaf.scale.set(1.3, 0.35, 0.7);
-      leaf.rotation.z = i % 2 ? 0.5 : -0.5;
-    }
+  put(g, lathe([[0.0001, 0], [0.08, 0.001], [0.088, 0.006], [0.09, 0.016], [0.09, 0.262], [0.087, 0.276], [0.076, 0.286], [0.073, 0.296]], 40), glassMat(info.tint, 0.1)).castShadow = false;
+  // Fluid, with its surface a little below the shoulder
+  put(g, lathe([[0.0001, 0.008], [0.082, 0.009], [0.0855, 0.018], [0.0855, 0.254], [0.084, 0.2525], [0.0001, 0.2515]], 32), liquidMat(info.tint, 0.13)).castShadow = false;
+  const lid = lathe([[0.0755, 0], [0.079, 0.002], [0.079, 0.026], [0.076, 0.031], [0.06, 0.032], [0.058, 0.0305], [0.0001, 0.0305]], 48);
+  const p = lid.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const tooth = Math.round((Math.atan2(p.getZ(i), p.getX(i)) / (Math.PI * 2)) * 48) % 2;
+    if (tooth && Math.hypot(p.getX(i), p.getZ(i)) > 0.0785) p.setXYZ(i, p.getX(i) * 0.982, p.getY(i), p.getZ(i) * 0.982);
   }
+  lid.computeVertexNormals();
+  put(g, lid, mat(0x20262d, 0.42, 0.2), 0, 0.287, 0);
+  put(g, new THREE.CylinderGeometry(0.0905, 0.0905, 0.05, 20, 1, true, -0.62, 1.24), mat(0xe6dfc8, 0.8), 0, 0.038, 0);
+  closeUp(put(g, new THREE.CylinderGeometry(0.0911, 0.0911, 0.05, 20, 1, true, -0.62, 1.24), jarLabel(info), 0, 0.038, 0));
+  const body = specimen(info.key, turn);
+  body.position.y = 0.006;
+  g.add(body);
   return compact(g);
 }

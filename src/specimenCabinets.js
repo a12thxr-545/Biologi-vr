@@ -1,9 +1,13 @@
 import * as THREE from 'three';
-import { drawLabel } from './icons.js';
+import { signBoard } from './models/signs.js';
 import { sound } from './audio.js';
 import { fx } from './effects.js';
 import { isBlocked } from './collision.js';
-import { mat, chrome, steel, darkSteel, put, rbox, cylinder, sphere, tube, glassMat } from './models/kit.js';
+import { compact } from './models/compact.js';
+import { liveFrog, field } from './models/frog.js';
+import { tissue } from './models/tissue.js';
+import { terrarium, meshLid, restHeight } from './models/terrarium.js';
+import { mat, chrome, steel, put, rbox, cylinder, tube, glassMat } from './models/kit.js';
 
 /**
  * Where the animal specimens are fetched from: a frog tank on a cabinet (catch
@@ -14,64 +18,46 @@ import { mat, chrome, steel, darkSteel, put, rbox, cylinder, sphere, tube, glass
 
 const FROG_AT = new THREE.Vector3(7.25, 0, 0.1);
 const FRIDGE_AT = new THREE.Vector3(7.21, 0, -1.4);
-const HOP_SPOTS = [[-0.24, 0.08], [0.02, -0.06], [0.24, 0.07], [-0.08, 0.1], [0.18, -0.08], [-0.22, -0.07]];
+const HOP_SPOTS = [[-0.24, 0.06], [0.0, -0.02], [0.24, 0.05], [-0.09, 0.07], [0.2, 0.0], [-0.2, -0.02]];
+const spotAt = ([x, z]) => new THREE.Vector3(x, TOP + 0.008 + restHeight(x, z), z);
 const TOP = 0.86; // cabinet top, where the tank floor sits
 const CATCH_CHANCE = 0.4;
 const ESCAPE_CHANCE = 0.3; // of a missed grab sending it clean out of the tank
 const RANGE = 2.6; // m from the tank that a loose frog stays within, so it can be found
 
-/** A small live frog, facing +z. */
-export function liveFrog() {
-  const g = new THREE.Group();
-  const skin = mat(0x4d8a34, 0.35);
-  const belly = mat(0xd9d79a, 0.45);
-  put(g, sphere(1, 20, 14), skin, 0, 0.042, -0.01).scale.set(0.05, 0.035, 0.068);
-  put(g, sphere(1, 16, 10), belly, 0, 0.028, 0.008).scale.set(0.043, 0.022, 0.055);
-  put(g, sphere(1, 18, 12), skin, 0, 0.055, 0.05).scale.set(0.038, 0.025, 0.034);
-  [-1, 1].forEach(s => {
-    put(g, sphere(0.014, 12, 10), skin, s * 0.022, 0.075, 0.053);
-    put(g, sphere(0.008, 10, 8), mat(0xf2c530, 0.2), s * 0.025, 0.079, 0.061);
-    put(g, sphere(0.004, 8, 6), mat(0x111111, 0.2), s * 0.027, 0.081, 0.068);
-    put(g, tube([[s * 0.035, 0.035, -0.04], [s * 0.085, 0.03, -0.005], [s * 0.055, 0.012, -0.06], [s * 0.085, 0.006, -0.02]], 0.012, 24, 8), skin);
-    put(g, tube([[s * 0.032, 0.035, 0.035], [s * 0.055, 0.02, 0.045], [s * 0.05, 0.006, 0.075]], 0.008, 14, 8), skin);
-  });
-  return g;
-}
-
 /** A pair of pig lungs on a steel dish, small enough to carry. */
 export function lungsOnTray() {
   const g = new THREE.Group();
-  put(g, rbox(0.3, 0.02, 0.24, 0.008), steel(), 0, 0.012, 0);
-  const flesh = mat(0xd4808a, 0.4);
+  put(g, rbox(0.3, 0.008, 0.24, 0.004), steel(), 0, 0.006, 0);
   [-1, 1].forEach(s => {
-    put(g, sphere(1, 24, 16), flesh, s * 0.062, 0.05, 0.012).scale.set(0.05, 0.032, 0.088);
-    put(g, sphere(1, 16, 10), flesh, s * 0.05, 0.048, -0.05).scale.set(0.035, 0.026, 0.04);
-    put(g, tube([[0, 0.065, -0.05], [s * 0.02, 0.07, -0.01], [s * 0.045, 0.068, 0.005]], 0.008, 12, 8), mat(0xe9d3c4, 0.5));
+    put(g, rbox(0.3, 0.022, 0.006, 0.003), steel(), 0, 0.014, s * 0.118);
+    put(g, rbox(0.006, 0.022, 0.24, 0.003), steel(), s * 0.148, 0.014, 0);
   });
-  put(g, tube([[0, 0.065, -0.05], [0, 0.066, -0.1], [0, 0.05, -0.115]], 0.013, 14, 10), mat(0xe9d3c4, 0.5));
-  return g;
+  const flesh = (lungFlesh ??= tissue('lung', { color: 0xf0a5a8, roughness: 0.38, clearcoat: 0.75 }));
+  const lobe = (x, z, w, h, l, yaw, seed) => {
+    const geo = new THREE.SphereGeometry(1, 34, 24);
+    const p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const [a, b, c] = [p.getX(i), p.getY(i), p.getZ(i)];
+      const lump = 0.86 + field(a * 1.6 + seed, b * 1.6 + seed, c * 1.6 + 9) * 0.28;
+      const taper = 0.7 + 0.3 * (c + 1) / 2;
+      p.setXYZ(i, a * w * lump * taper, (b < 0 ? b * 0.5 : b) * h * lump * taper, c * l * lump);
+    }
+    geo.computeVertexNormals();
+    put(g, geo, flesh, x, 0.01 + h * 0.5, z).rotation.y = yaw;
+  };
+  [-1, 1].forEach(s => {
+    lobe(s * 0.062, 0.038, 0.056, 0.05, 0.075, s * 0.12, 3 + s);
+    lobe(s * 0.055, -0.038, 0.044, 0.042, 0.052, s * 0.35, 8 + s);
+  });
+  lobe(-0.014, 0.062, 0.022, 0.03, 0.038, 0, 14);
+  const pale = mat(0xe9d3c4, 0.45);
+  [-1, 1].forEach(s => put(g, tube([[0, 0.056, -0.035], [s * 0.02, 0.055, -0.01], [s * 0.045, 0.045, 0.01]], 0.0075, 12, 10), pale));
+  put(g, tube([[0, 0.056, -0.03], [0, 0.062, -0.075], [0, 0.052, -0.112]], 0.0115, 16, 14), pale);
+  for (let i = 0; i < 7; i++) put(g, new THREE.TorusGeometry(0.012, 0.0022, 8, 20), pale, 0, 0.058 + Math.sin(i / 2.2) * 0.003, -0.045 - i * 0.0095);
+  return compact(g);
 }
-
-function sign(parent, text, color, y, z) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 768;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#132033';
-  ctx.fillRect(0, 0, 768, 128);
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 8;
-  ctx.strokeRect(4, 4, 760, 120);
-  ctx.fillStyle = '#f8fafc';
-  ctx.font = 'bold 46px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  drawLabel(ctx, text, 384, 66, 730);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  const board = put(parent, new THREE.PlaneGeometry(0.72, 0.12), new THREE.MeshBasicMaterial({ map: texture }), 0, y, z);
-  board.castShadow = false;
-}
+let lungFlesh;
 
 function hitBox(parent, w, h, d, x = 0, y = 0, z = 0) {
   const box = put(parent, new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }), x, y, z);
@@ -106,22 +92,13 @@ export class SpecimenCabinets {
       put(g, rbox(0.37, 0.66, 0.012, 0.004), mat(0x80592f, 0.5), x, 0.42, 0.235);
       put(g, cylinder(0.008, 0.008, 0.1, 10), chrome(), x - Math.sign(x) * 0.14, 0.45, 0.255);
     });
-    // Glass tank with gravel, water and a leaf
-    put(g, rbox(0.76, 0.025, 0.38, 0.006), mat(0x7a6a50, 0.9), 0, TOP + 0.012, 0);
-    put(g, cylinder(0.1, 0.1, 0.008, 28), glassMat(0x6fc3e8, 0.7), 0.2, TOP + 0.028, 0.03);
-    put(g, sphere(1, 16, 8), mat(0x3f8f3a, 0.6), -0.2, TOP + 0.03, -0.06).scale.set(0.11, 0.006, 0.075);
-    const glass = glassMat(0xcfeaf5, 0.18);
-    [[0.78, 0.34, 0.008, 0, -0.19], [0.78, 0.34, 0.008, 0, 0.19], [0.008, 0.34, 0.38, -0.39, 0], [0.008, 0.34, 0.38, 0.39, 0]].forEach(([w, h, d, x, z]) => {
-      put(g, new THREE.BoxGeometry(w, h, d), glass, x, TOP + 0.17, z).castShadow = false;
-    });
-    [-0.39, 0.39].forEach(x => [-0.19, 0.19].forEach(z => put(g, rbox(0.018, 0.35, 0.018, 0.004), darkSteel(), x, TOP + 0.175, z)));
+    const tank = terrarium();
+    tank.position.y = TOP;
+    g.add(tank);
 
     // Mesh lid hinged at the back
-    this.lid = new THREE.Group();
+    this.lid = meshLid();
     this.lid.position.set(0, TOP + 0.35, -0.19);
-    [[0.8, 0.02, 0, 0.01], [0.8, 0.02, 0, 0.37]].forEach(([w, d, x, z]) => put(this.lid, rbox(w, 0.022, d, 0.005), darkSteel(), x, 0, z));
-    [-0.39, -0.26, -0.13, 0, 0.13, 0.26, 0.39].forEach(x => put(this.lid, rbox(0.01, 0.01, 0.38, 0.003), darkSteel(), x, 0, 0.19));
-    put(this.lid, rbox(0.14, 0.024, 0.03, 0.006), mat(0xef4444, 0.4), 0, 0.022, 0.37);
     hitBox(this.lid, 0.8, 0.05, 0.38, 0, 0, 0.19);
     g.add(this.lid);
     this.clickable(this.lid, { door: 'tank', name: 'ฝาตู้กบ (คลิกเพื่อเปิด/ปิด)' });
@@ -136,11 +113,13 @@ export class SpecimenCabinets {
 
     this.frog = liveFrog();
     hitBox(this.frog, 0.17, 0.13, 0.19, 0, 0.06, 0);
-    this.frog.position.set(HOP_SPOTS[0][0], TOP + 0.025, HOP_SPOTS[0][1]);
+    this.frog.position.copy(spotAt(HOP_SPOTS[0]));
     g.add(this.frog);
     this.clickable(this.frog, { frog: true, name: 'กบ (คลิกเพื่อจับ)' });
     this.manager.supplyMeshes.frog = this.frog;
-    sign(g, ':frog: ตู้เลี้ยงกบ: เปิดฝาแล้วจับกบ', '#4ade80', TOP + 0.8, -0.2);
+    const sign = signBoard(0.7, 0.18, { title: 'ตู้เลี้ยงกบ', sub: 'เปิดฝาแล้วคลิกจับกบ', icon: 'frog', tone: 'green', screws: true });
+    sign.position.set(0, TOP + 0.95, -0.235);
+    g.add(sign);
   }
 
   buildFridge() {
@@ -174,7 +153,17 @@ export class SpecimenCabinets {
     g.add(this.lungs);
     this.clickable(this.lungs, { lungs: true, name: 'ปอดหมู (คลิกเพื่อหยิบ)' });
     this.manager.supplyMeshes.lungs = this.lungs;
-    sign(g, ':lungs: ตู้เย็นเก็บตัวอย่าง: ปอดหมู', '#f9a8d4', 1.92, 0.27);
+
+    // The shelf, clickable only while the lungs are in the hand
+    this.shelfSpot = new THREE.Group();
+    this.shelfSpot.position.set(0, 1.15, 0);
+    hitBox(this.shelfSpot, 0.7, 0.92, 0.42);
+    this.shelfSpot.visible = false;
+    g.add(this.shelfSpot);
+    this.clickable(this.shelfSpot, { shelve: true, name: 'ชั้นในตู้เย็น (คลิกเพื่อเก็บปอดหมูคืน)' });
+    const sign = signBoard(0.8, 0.18, { title: 'ตู้เย็นเก็บตัวอย่าง', sub: 'ปอดหมู · เปิดประตูแล้วคลิกหยิบ', icon: 'lungs', tone: '#be185d', depth: 0.05 });
+    sign.position.set(0, 1.89, 0.24);
+    g.add(sign);
   }
 
   say(object, text, color = '#0f7b6c') {
@@ -199,6 +188,7 @@ export class SpecimenCabinets {
     if (!d.cabinet) return false;
     if (d.door) this.toggle(d.door);
     else if (d.release) this.releaseFrog();
+    else if (d.shelve) this.shelveLungs();
     else if (d.frog) this.catchFrog();
     else if (d.lungs) {
       if (!this.open.fridge) this.say(this.lungs, 'เปิดประตูตู้เย็นก่อน', '#b45309');
@@ -214,8 +204,16 @@ export class SpecimenCabinets {
     this.loose = false;
     this.hop = null;
     this.rest = 1.5;
-    this.frog.position.set(HOP_SPOTS[this.spot][0], TOP + 0.025, HOP_SPOTS[this.spot][1]);
+    this.frog.position.copy(spotAt(HOP_SPOTS[this.spot]));
     this.say(this.lid, 'ปล่อยกบกลับเข้าตู้แล้ว');
+  }
+
+  shelveLungs() {
+    if (this.manager.heldItemId !== 'lungs') return;
+    if (!this.open.fridge) return this.say(this.door, 'เปิดประตูตู้เย็นก่อน', '#b45309');
+    this.manager.releaseHeld();
+    sound.playMechanicalKnob();
+    this.say(this.door, 'เก็บปอดหมูเข้าตู้เย็นแล้ว');
   }
 
   catchFrog() {
@@ -241,8 +239,7 @@ export class SpecimenCabinets {
 
   jump(height = 0.14) {
     this.spot = (this.spot + 1 + Math.floor(Math.random() * (HOP_SPOTS.length - 1))) % HOP_SPOTS.length;
-    const [x, z] = HOP_SPOTS[this.spot];
-    this.leap(new THREE.Vector3(x, TOP + 0.025, z), height);
+    this.leap(spotAt(HOP_SPOTS[this.spot]), height);
   }
 
   /** A hop across the floor, about `distance` metres, landing clear of the furniture. */
@@ -273,6 +270,11 @@ export class SpecimenCabinets {
   update(delta) {
     if (!this.manager.group.visible) return;
     this.releaseSpot.visible = this.manager.heldItemId === 'frog';
+    this.shelfSpot.visible = this.manager.heldItemId === 'lungs';
+    // Throat pumping: quick flutters with pauses between
+    this.breath = (this.breath || 0) + delta;
+    const flutter = Math.max(0, Math.sin(this.breath * 0.9) + 0.45);
+    this.frog.throat.scale.y = 1 + Math.sin(this.breath * 11) * 0.22 * Math.min(1, flutter * 2);
     if (this.hop) {
       const h = this.hop;
       h.t = Math.min(1, h.t + delta / 0.35);

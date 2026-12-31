@@ -208,6 +208,23 @@ export function enableStaticShadows(root) {
   });
 }
 
+/**
+ * Unseen shutters just outside the walls and ceiling. They keep the sun from
+ * leaking in where two surfaces meet, which shadow bias alone leaves as a bright line.
+ */
+export function sunShutters(shell) {
+  const material = new THREE.MeshStandardMaterial({ colorWrite: false, depthWrite: false });
+  shell.forEach(wall => {
+    const shutter = new THREE.Mesh(wall.geometry, material);
+    shutter.quaternion.copy(wall.quaternion);
+    shutter.position.copy(wall.position).addScaledVector(new THREE.Vector3(0, 0, -1).applyQuaternion(wall.quaternion), 0.06);
+    shutter.scale.set(1.02, 1.02, 1);
+    shutter.userData.blocksSun = true;
+    shutter.raycast = () => {};
+    wall.parent.add(shutter);
+  });
+}
+
 function makeElement(tag, style) {
   const el = document.createElement(tag);
   Object.assign(el.style, style);

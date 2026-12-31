@@ -30,5 +30,5 @@ export function stationScreen(group, x, z, yaw = 0) {
   put(stand, cylinder(0.016, 0.016, 0.24, 14), chrome(), 0, 0.15, -0.015);
   put(stand, rbox(0.22, 0.016, 0.13, 0.007), darkSteel(), 0, 0.032, -0.015);
   group.add(stand);
-  return { canvas, ctx, texture };
+  return { canvas, ctx, texture, stand };
 }

@@ -302,6 +302,16 @@ export class LungStation {
     sound.playBubble();
   }
 
+  /** As it was when first set out. */
+  reset() {
+    if (this.airways) this.toggleAirways();
+    if (this.condition !== 'healthy') this.setCondition('healthy');
+    Object.assign(this, { auto: false, holding: false, target: 0, volume: 0, floats: {}, peaks: {} });
+    this.history.fill(0);
+    Object.entries(this.samples).forEach(([kind, piece]) => piece.position.copy(this.sampleHome[kind]));
+    this.updateScreen();
+  }
+
   toggleAuto() {
     this.auto = !this.auto;
     if (!this.auto) this.target = 0;

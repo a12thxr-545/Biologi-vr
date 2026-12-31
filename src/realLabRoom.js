@@ -1,10 +1,11 @@
 import * as THREE from 'three';
+import { signBoard } from './models/signs.js';
 import { compact } from './models/compact.js';
-import { addContactShadow, lampHalos } from './visualRealism.js';
+import { addContactShadow, lampHalos, sunShutters } from './visualRealism.js';
 import { sound } from './audio.js';
 import { put, rbox, lathe, tube } from './models/kit.js';
 import { beaker, testTube, tubeRack, pipette, reagentBottle, reagentName } from './models/vessels.js';
-import { fuse, loose, laptop, labNotebook, soapBottle, towelRoll, framedPoster } from './models/props.js';
+import { fuse, loose, laptop, labNotebook, framedPoster } from './models/props.js';
 import { OBSTACLES } from './collision.js';
 import { edgeShade, floorShade, dressFloor, dressWall, dressCeiling } from './textures.js';
 import { sunShafts, panesOf } from './sunShafts.js';
@@ -24,7 +25,7 @@ import { labBench, faucet, wallClock, windowUnit, openWall } from './models/furn
  */
 
 const MAT = {
-  floor: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.52, metalness: 0.04 }),
+  floor: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0, aoMapIntensity: 0.7 }),
   wall: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.0 }),
   ceiling: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 }),
   cove: new THREE.MeshStandardMaterial({ color: 0x7b8994, roughness: 0.72, metalness: 0.16 }),
@@ -96,42 +97,13 @@ function makeCanvasTexture(width, height, draw, repeatX = 1, repeatY = 1) {
   return tex;
 }
 
-function signTexture(title, subtitle, opts = {}) {
-  const w = opts.width || 640;
-  const h = opts.height || 200;
-  const bg = opts.bg || '#101b28';
-  const accent = opts.accent || '#38bdf8';
-  const fg = opts.fg || '#f1f7fb';
-  return makeCanvasTexture(w, h, (ctx) => {
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = accent;
-    ctx.fillRect(0, 0, 14, h);
-    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(2, 2, w - 4, h - 4);
-    ctx.textAlign = 'center';
-    ctx.fillStyle = fg;
-    ctx.font = `bold ${opts.titleSize || 54}px sans-serif`;
-    ctx.fillText(title, w / 2 + 7, subtitle ? h * 0.45 : h * 0.6);
-    if (subtitle) {
-      ctx.fillStyle = accent;
-      ctx.font = `${opts.subSize || 30}px sans-serif`;
-      ctx.fillText(subtitle, w / 2 + 7, h * 0.76);
-    }
-  });
-}
-
-function makeSign(parent, title, subtitle, x, y, z, rotY, w, h, opts = {}) {
-  const mat = new THREE.MeshBasicMaterial({
-    map: signTexture(title, subtitle, opts), toneMapped: false
-  });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
-  mesh.position.set(x, y, z);
-  mesh.rotation.y = rotY;
-  mesh.userData.noShadow = true;
-  parent.add(mesh);
-  return mesh;
+/** A sign board fixed to something; `rotY` turns its face. */
+function addSign(parent, w, h, sign, x, y, z, rotY = 0) {
+  const board = signBoard(w, h, sign);
+  board.position.set(x, y, z);
+  board.rotation.y = rotY;
+  parent.add(board);
+  return board;
 }
 
 function makeFloorTexture() {
@@ -278,6 +250,7 @@ export class RealLabRoom {
     this.buildIslandBenches();
     this.buildSinkBench();
     this.buildBackCounter();
+    this.stockCounter();
     this.buildFumeHood();
     this.buildBiosafetyCabinet();
     this.buildIncubator();
@@ -301,6 +274,7 @@ export class RealLabRoom {
     MAT.floor.aoMap = floorShade(14, OBSTACLES.lab, 13);
     MAT.wall.aoMap = MAT.ceiling.aoMap = edgeShade();
     dressFloor(MAT.floor, 7, 0);
+    MAT.floor.roughnessMap = null; // no polished patches
     dressWall(MAT.wall, 14, 3.6);
     dressCeiling(MAT.ceiling, 24);
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(14, 13), MAT.floor);
@@ -318,7 +292,7 @@ export class RealLabRoom {
 
     const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(14, 13), MAT.ceiling);
     ceiling.rotation.x = Math.PI / 2;
-    ceiling.position.y = 3.6;
+    ceiling.position.y = 3.596; // a hair below the wall tops, so no light shows through the joint
     ceiling.userData.blocksSun = true;
     this.group.add(ceiling);
 
@@ -332,10 +306,12 @@ export class RealLabRoom {
       const openings = w.z < 0 ? [-3.7, 3.7].map(x => [x, 0.32, 2.8, 1.5]) : [];
       const wall = openWall(w.w, 3.6, openings, MAT.wall);
       wall.userData.blocksSun = w.z < 0 || w.x < 0;
-      wall.position.set(w.x, 1.8, w.z);
+      wall.position.set(w.x * 0.9995, 1.8, w.z * 0.9995); // overlapping at the corners
       wall.rotation.y = w.rotY;
       this.group.add(wall);
+      if (wall.userData.blocksSun) sunShutters([wall]);
     }
+    sunShutters([ceiling]);
 
     // Coved skirting: seamless dark grey vinyl-to-floor junction.
     box(this.group, 14, 0.16, 0.05, MAT.cove, 0, 0.08, -6.46);
@@ -378,7 +354,7 @@ export class RealLabRoom {
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.left = -11;
-    sun.shadow.camera.right = 11;
+    sun.shadow.camera.right = 12;
     sun.shadow.camera.top = 11;
     sun.shadow.camera.bottom = -11;
     sun.shadow.camera.near = 0.5;
@@ -395,12 +371,19 @@ export class RealLabRoom {
     );
     this.group.add(this.shafts);
     this.group.add(lampHalos([-4.7, 0, 4.7].flatMap(x => [-4.2, 0, 4.2].map(z => [x, z])), 3.49, 3.4, 2.4));
+  }
 
-    for (const x of [-4.7, 0, 4.7]) {
-      const p = new THREE.PointLight(0xf2faff, 0.28, 9, 2);
-      p.position.set(x, 3.35, 0);
-      this.group.add(p);
-    }
+  /** What lights the room, for roomLight.js. */
+  lightPlan() {
+    return {
+      box: new THREE.Box3(new THREE.Vector3(-7, 0, -6.5), new THREE.Vector3(7, 3.6, 6.5)),
+      lamps: {
+        at: [-4.7, 0, 4.7].flatMap(x => [-4.2, 0, 4.2].map(z => [x, 3.5, z])),
+        size: [1.36, 0.52], color: 0xfff9f1, glow: 16
+      },
+      windows: { at: [-3.7, 3.7].map(x => [x, 2.12, -6.5]), size: [2.8, 1.5], facing: [0, 0, 1] },
+      sky: { color: new THREE.Color(3.6, 4.0, 4.5), ground: new THREE.Color(1.3, 1.4, 1.0), reference: 2 }
+    };
   }
 
   buildWindows() {
@@ -412,9 +395,7 @@ export class RealLabRoom {
       put(this.group, new THREE.CylinderGeometry(0.045, 0.045, 2.8, 20), MAT.painted, x, 2.95, -6.38).rotation.z = Math.PI / 2;
       box(this.group, 2.7, 0.14, 0.008, MAT.cabinet, x, 2.86, -6.36);
     }
-    makeSign(this.group, 'BIOLOGY RESEARCH LAB', 'ห้องปฏิบัติการชีววิทยา · แล็บวิจัย', 0, 3.08, -6.43, 0, 4.6, 0.58, {
-      titleSize: 52, subSize: 28
-    });
+    addSign(this.group, 3.3, 0.46, { title: 'ห้องปฏิบัติการวิจัยชีววิทยา', sub: 'Biology Research Laboratory', icon: 'microscope', tone: 'navy', screws: true }, 0, 3.2, -6.425);
   }
 
   /* ---------------- benches ---------------- */
@@ -433,9 +414,7 @@ export class RealLabRoom {
     top.position.y = 0.93;
     bench.add(top);
     if (options.tag) {
-      makeSign(bench, options.tag, 'โต๊ะปฏิบัติการกลางห้อง · Island Bench', 0, 0.72, 0.715, 0, 1.15, 0.2, {
-        width: 640, height: 120, titleSize: 40, subSize: 24
-      });
+      addSign(bench, 0.62, 0.13, { title: options.title, sub: options.tag, icon: 'flask', tone: 'navy', depth: 0.006 }, 0.05, 0.72, 0.565);
     }
 
     // Under-bench storage cupboards on one side.
@@ -444,12 +423,6 @@ export class RealLabRoom {
       cupboardFront(bench, cx, 0.5, 0.495, 0.98, 0.58, 1);
       cupboardFront(bench, cx, 0.5, -0.055, 0.98, 0.58, -1);
       box(bench, 0.9, 0.02, 0.48, MAT.darkSteel, cx, 0.2, 0.22);
-    }
-
-    if (options.sink) {
-      const tap = faucet();
-      tap.position.set(0.95, 0.96, -0.4);
-      bench.add(tap);
     }
 
     // Gas / vacuum / water manifold with colour-coded knobs.
@@ -475,28 +448,40 @@ export class RealLabRoom {
       return model;
     };
     // Pipettes and sample tubes stand in racks and come along when the rack is moved
-    const stand = place(loose(fuse(tubeRack(0.4, 0x475569)), 'แท่นวางปิเปตต์', 'เก็บปิเปตต์ตั้งตรงเสมอ'), -1.35, 0.958, 0.18);
+    const stand = place(loose(fuse(tubeRack(0.4, 0x475569)), 'แท่นวางปิเปตต์', 'เก็บปิเปตต์ตั้งตรงเสมอ'), -1.25, 0.961, 0.1);
     [0x2563eb, 0x16a34a, 0x2563eb, 0x16a34a].forEach((color, i) => {
       const p = loose(fuse(pipette(color)), 'ปิเปตต์', 'ใช้ดูดและหยดของเหลวปริมาณน้อย', { holder: stand, rest: [0, 0, Math.PI / 2] });
       p.position.set(-0.12 + i * 0.08, 0.018, -0.03);
       stand.add(p);
     });
-    const rack = place(loose(fuse(tubeRack(0.54)), 'ที่ตั้งหลอดทดลอง', 'วางหลอดในช่องเรียงตามหมายเลขตัวอย่าง'), -0.75, 0.958, 0.3);
+    const rack = place(loose(fuse(tubeRack(0.54)), 'ที่ตั้งหลอดทดลอง', 'วางหลอดในช่องเรียงตามหมายเลขตัวอย่าง'), -1.25, 0.961, 0.4);
     for (let i = 0; i < 6; i++) {
       const t = loose(fuse(testTube([0x38bdf8, 0xf0a928][i % 2], 0x334155, 0.15, 0.02)), `หลอดทดลองที่ ${i + 1}`, i % 2 ? 'ตัวอย่างหยดไอโอดีน' : 'ตัวอย่างผสมเบเนดิกต์', { holder: rack, rest: [0, 0, Math.PI / 2], glass: true });
       t.position.set(-0.21 + i * 0.083, 0.018, -0.03);
       rack.add(t);
     }
 
+    place(loose(labNotebook(), 'สมุดบันทึกแล็บ', 'ลงวันที่และหน่วยทุกครั้งที่จดค่า', { flat: true }), -0.78, 0.961, 0.2).rotation.y = 0.12;
+  }
+
+  /** General equipment stands on the counter along the back wall. It faces the room. */
+  stockCounter() {
+    const place = (model, x) => {
+      model.position.set(x, 0.9585, 5.92);
+      model.rotation.y = Math.PI;
+      this.group.add(model);
+      return model;
+    };
+
     // Erlenmeyer flask and beakers
     const flask = new THREE.Group();
     put(flask, lathe([[0.0001, 0.003], [0.11, 0.004], [0.124, 0.012], [0.125, 0.022], [0.05, 0.155], [0.037, 0.178], [0.034, 0.225], [0.042, 0.232]], 44), MAT.glass);
     put(flask, lathe([[0.0001, 0.008], [0.108, 0.01], [0.116, 0.024], [0.084, 0.082], [0.0001, 0.082]], 40), MAT.liquid);
-    place(loose(flask, 'ขวดรูปชมพู่', 'ก้นกว้างคอแคบ แกว่งผสมสารได้โดยไม่กระเด็น', { glass: true }), -0.2, 0.958, -0.26);
-    [0x4fc3f7, 0xf0a928, 0x4fc3f7].forEach((color, i) => place(loose(beaker(0.065, 0.14, { liquid: color, fill: 0.45 }), 'บีกเกอร์', 'ใช้ผสมและอุ่นสาร ไม่ใช้วัดปริมาตรละเอียด', { glass: true }), 0.35 + i * 0.17, 0.958, 0.3));
+    place(loose(flask, 'ขวดรูปชมพู่', 'ก้นกว้างคอแคบ แกว่งผสมสารได้โดยไม่กระเด็น', { glass: true }), -0.35);
+    [0x4fc3f7, 0xf0a928, 0x4fc3f7].forEach((color, i) => place(loose(beaker(0.065, 0.14, { liquid: color, fill: 0.45 }), 'บีกเกอร์', 'ใช้ผสมและอุ่นสาร ไม่ใช้วัดปริมาตรละเอียด', { glass: true }), -0.62 - i * 0.17));
 
-    // Compact benchtop microscope on the first island.
-    if (options.microscope) {
+    // Compact benchtop microscope
+    {
       const mic = new THREE.Group();
       box(mic, 0.2, 0.04, 0.26, MAT.painted, 0, 0.02, 0);
       put(mic, tube([[0, 0.03, -0.1], [0, 0.18, -0.135], [0, 0.31, -0.105], [0, 0.35, -0.02]], 0.026, 32, 16), MAT.painted);
@@ -521,12 +506,11 @@ export class RealLabRoom {
         cyl(mic, 0.032, 0.032, 0.022, MAT.black, dx, 0.11, -0.115, 30, { rotZ: Math.PI / 2 });
         cyl(mic, 0.018, 0.018, 0.036, MAT.steel, dx * 1.12, 0.11, -0.115, 24, { rotZ: Math.PI / 2 });
       }
-      place(loose(fuse(mic), 'กล้องจุลทรรศน์สำรอง', 'ถือสองมือเสมอ: มือหนึ่งจับแขนกล้อง อีกมือรองฐาน'), -0.15, 0.958, 0.15);
+      place(loose(fuse(mic), 'กล้องจุลทรรศน์สำรอง', 'ถือสองมือเสมอ: มือหนึ่งจับแขนกล้อง อีกมือรองฐาน'), -1.45);
     }
 
-    // Laptop with a live-looking screen on the second island.
-    if (options.laptop) {
-      place(loose(laptop((ctx, w, h) => {
+    // Laptop with a live-looking screen
+    place(loose(laptop((ctx, w, h) => {
         ctx.fillStyle = '#071d29';
         ctx.fillRect(0, 0, w, h);
         ctx.fillStyle = '#123b4e';
@@ -545,74 +529,84 @@ export class RealLabRoom {
         ctx.fillStyle = '#94a3b8';
         ctx.font = '22px sans-serif';
         ctx.fillText('OD 600 nm   0.842', 22, 360);
-      }, 1.25), 'โน้ตบุ๊กแล็บ', 'กำลังวิเคราะห์ค่าดูดกลืนแสงของตัวอย่าง'), 1.05, 0.958, -0.15);
-    }
-
-    place(loose(labNotebook(), 'สมุดบันทึกแล็บ', 'ลงวันที่และหน่วยทุกครั้งที่จดค่า', { flat: true }), -1.05, 0.958, -0.24).rotation.y = 0.12;
+      }, 1.25), 'โน้ตบุ๊กแล็บ', 'กำลังวิเคราะห์ค่าดูดกลืนแสงของตัวอย่าง'), 1.5);
   }
 
   buildIslandBenches() {
-    this.benchA = this.createIslandBench(-2.5, 0.2, { tag: 'ISLAND BENCH 01', microscope: true });
-    this.benchB = this.createIslandBench(2.5, 0.2, { tag: 'ISLAND BENCH 02', laptop: true });
+    this.benchA = this.createIslandBench(-2.5, 0.2, { title: 'สืบคดีด้วย DNA', tag: 'DNA Fingerprinting' });
+    this.benchB = this.createIslandBench(2.5, 0.2, { title: 'เอนไซม์กับอุณหภูมิ', tag: 'Enzyme & Temperature' });
   }
 
   /** Dedicated perimeter sink bench — separate from the two island benches. */
   buildSinkBench() {
     const sinkBench = new THREE.Group();
-    sinkBench.position.set(-5.95, 0, -0.5);
+    sinkBench.position.set(-6.49, 0, -0.5); // against the wall
     this.group.add(sinkBench);
 
-    box(sinkBench, 0.95, 0.075, 3.6, MAT.epoxy, 0, 0.92, 0);
-    box(sinkBench, 1.0, 0.04, 3.66, MAT.steel, 0, 0.875, 0);
-    box(sinkBench, 0.95, 0.04, 0.05, MAT.darkSteel, 0.45, 0.96, 0);
+    // Worktop and its steel edge, both cut out for the basin
+    const slab = (halfX, halfZ, thick, material, y) => {
+      const shape = new THREE.Shape();
+      shape.moveTo(-halfX, -halfZ);
+      shape.lineTo(halfX, -halfZ);
+      shape.lineTo(halfX, halfZ);
+      shape.lineTo(-halfX, halfZ);
+      const hole = new THREE.Path();
+      hole.moveTo(-0.23, -0.5);
+      hole.lineTo(-0.23, 0.2);
+      hole.lineTo(0.31, 0.2);
+      hole.lineTo(0.31, -0.5);
+      shape.holes.push(hole);
+      put(sinkBench, new THREE.ExtrudeGeometry(shape, { depth: thick, bevelEnabled: false }), material, 0, y, 0).rotation.x = -Math.PI / 2;
+    };
+    slab(0.475, 1.8, 0.075, MAT.epoxy, 0.8825);
+    slab(0.5, 1.83, 0.028, MAT.steel, 0.855);
 
-    // Base cupboards and drawer fronts along the wall side.
+    // Closed cupboards underneath
     box(sinkBench, 0.78, 0.7, 3.3, MAT.cabinet, -0.02, 0.48, 0);
-    for (let i = 0; i < 4; i++) {
-      const dz = -1.2 + i * 0.8;
-      box(sinkBench, 0.02, 0.018, 0.24, MAT.steel, 0.38, 0.62, dz, { noShadow: true });
-    }
-    for (const lx of [-0.38, 0.38]) {
-      for (const lz of [-1.65, 1.65]) {
-        box(sinkBench, 0.07, 0.86, 0.07, MAT.darkSteel, lx, 0.43, lz);
-      }
-    }
+    const fronts = new THREE.Group();
+    fronts.rotation.y = Math.PI / 2;
+    sinkBench.add(fronts);
+    for (let i = 0; i < 4; i++) cupboardFront(fronts, -1.2375 + i * 0.825, 0.48, 0.37, 0.81, 0.68, 1);
+    box(sinkBench, 0.68, 0.13, 3.2, MAT.cove, -0.05, 0.065, 0);
 
-    // Stainless basin with raised rim and gooseneck tap
-    box(sinkBench, 0.6, 0.012, 0.74, MAT.darkSteel, 0.02, 0.964, 0.15);
+    // Stainless basin let into the worktop, with a rim, a drain and a gooseneck tap
+    box(sinkBench, 0.54, 0.008, 0.7, MAT.steel, 0.04, 0.84, 0.15);
     for (const side of [-1, 1]) {
-      box(sinkBench, 0.66, 0.035, 0.04, MAT.steel, 0.02, 0.972, 0.15 + side * 0.39);
-      box(sinkBench, 0.04, 0.035, 0.82, MAT.steel, 0.02 + side * 0.31, 0.972, 0.15);
+      box(sinkBench, 0.54, 0.12, 0.008, MAT.steel, 0.04, 0.9, 0.15 + side * 0.346);
+      box(sinkBench, 0.008, 0.12, 0.7, MAT.steel, 0.04 + side * 0.266, 0.9, 0.15);
+      put(sinkBench, rbox(0.6, 0.01, 0.035, 0.004), MAT.steel, 0.04, 0.961, 0.15 + side * 0.355);
+      put(sinkBench, rbox(0.035, 0.01, 0.745, 0.004), MAT.steel, 0.04 + side * 0.2725, 0.961, 0.15);
     }
-    cyl(sinkBench, 0.035, 0.035, 0.008, MAT.black, 0.02, 0.974, 0.15, 20);
-    const tap = faucet();
+    cyl(sinkBench, 0.036, 0.036, 0.004, MAT.darkSteel, 0.04, 0.8455, 0.15, 24);
+    cyl(sinkBench, 0.022, 0.022, 0.003, MAT.black, 0.04, 0.8485, 0.15, 20);
+    const tap = faucet({ lever: false, insert: false }); // wellness.js adds the working lever, soap and towel
     tap.scale.setScalar(1.5);
-    tap.position.set(-0.34, 0.955, 0.15);
+    tap.position.set(-0.34, 0.956, 0.15);
     tap.rotation.y = Math.PI / 2;
     sinkBench.add(tap);
 
-    // Soap, paper towel and a drying rack with clean glassware.
+    // A drying rack with clean glassware.
     const near = (model, x, y, z) => {
       model.position.set(x, y, z);
       model.rotation.y = Math.PI / 2;
       sinkBench.add(model);
     };
-    near(loose(soapBottle(), 'สบู่ล้างมือ', 'ล้างมือก่อนและหลังทำการทดลอง'), -0.28, 0.955, 0.72);
-    near(loose(towelRoll(), 'กระดาษเช็ดมือ', 'เช็ดโต๊ะให้แห้งหลังใช้งาน'), -0.3, 0.955, -0.42);
-    box(sinkBench, 0.55, 0.02, 0.7, MAT.darkSteel, 0.12, 1.0, 1.2);
+    put(sinkBench, rbox(0.4, 0.01, 0.6, 0.004), MAT.steel, 0.1, 0.9625, 1.2);
+    for (const side of [-1, 1]) {
+      put(sinkBench, rbox(0.4, 0.022, 0.01, 0.004), MAT.steel, 0.1, 0.968, 1.2 + side * 0.295);
+      put(sinkBench, rbox(0.01, 0.022, 0.6, 0.004), MAT.steel, 0.1 + side * 0.195, 0.968, 1.2);
+    }
     for (let i = 0; i < 5; i++) {
       const upside = beaker(0.036, 0.11);
       upside.rotation.x = Math.PI;
       upside.position.y = 0.111;
       const glassware = new THREE.Group();
       glassware.add(upside);
-      near(loose(glassware, 'บีกเกอร์ที่ล้างแล้ว', 'คว่ำให้แห้งก่อนเก็บเข้าตู้', { glass: true }), -0.07 + i * 0.088, 1.0105, 1.2);
+      near(loose(glassware, 'บีกเกอร์ที่ล้างแล้ว', 'คว่ำให้แห้งก่อนเก็บเข้าตู้', { glass: true }), 0.1, 0.9685, 0.99 + i * 0.105);
     }
 
-    makeSign(sinkBench, 'SINK BENCH', 'อ่างล้างและเตรียมสาร · Sink Bench', 0.5, 0.72, 0, Math.PI / 2, 0.95, 0.2, {
-      width: 640, height: 120, titleSize: 40, subSize: 24, accent: '#38bdf8'
-    });
-    addContactShadow(sinkBench, 1.3, 4.0, 0.005, 0.34);
+    addSign(sinkBench, 0.62, 0.13, { title: 'อ่างล้างและเตรียมสาร', sub: 'Sink Bench', icon: 'drop', tone: 'blue', depth: 0.006 }, -0.485, 1.72, 0.15, Math.PI / 2);
+    addContactShadow(sinkBench, 1.2, 3.9, 0.005, 0.34);
     this.sinkBench = sinkBench;
   }
 
@@ -620,44 +614,48 @@ export class RealLabRoom {
 
   buildBackCounter() {
     const counter = new THREE.Group();
-    counter.position.set(0, 0, 5.85);
+    counter.position.set(0, 0, 6.07);
     this.group.add(counter);
-    box(counter, 12.6, 0.075, 0.82, MAT.epoxy, 0, 0.92, 0);
-    box(counter, 12.66, 0.04, 0.86, MAT.steel, 0, 0.87, 0);
-    for (let i = 0; i < 7; i++) {
-      const cx = -5.25 + i * 1.75;
-      box(counter, 1.65, 0.7, 0.7, MAT.cabinet, cx, 0.48, 0.02);
-      cupboardFront(counter, cx, 0.49, -0.33, 1.63, 0.66, -1);
+    // In stretches between the machines that stand on the floor
+    for (const [from, to, units] of [[-6.97, -5.95, 1], [-4.25, -3.0, 1], [-2.0, 3.2, 3], [5.8, 6.97, 1]]) {
+      const [w, cx] = [to - from, (from + to) / 2];
+      box(counter, w, 0.075, 0.82, MAT.epoxy, cx, 0.92, 0);
+      box(counter, w, 0.03, 0.84, MAT.steel, cx, 0.868, 0);
+      box(counter, w - 0.02, 0.7, 0.7, MAT.cabinet, cx, 0.5, 0.05);
+      box(counter, w - 0.02, 0.14, 0.62, MAT.cove, cx, 0.07, 0.08);
+      const unit = (w - 0.03) / units;
+      for (let i = 0; i < units; i++) cupboardFront(counter, cx + (i - (units - 1) / 2) * unit, 0.5, -0.3, unit, 0.68, -1);
     }
-    addContactShadow(counter, 13, 1.2, 0.005, 0.32);
+    addContactShadow(counter, 14, 1.2, 0.005, 0.32);
 
     // Reagent shelf with a colourful row of bottles.
     const shelf = new THREE.Group();
-    shelf.position.set(0, 1.9, 6.25);
+    shelf.position.set(0.6, 1.95, 6.28);
     this.group.add(shelf);
     for (const sy of [0, 0.52]) {
-      box(shelf, 10.6, 0.045, 0.42, MAT.glass, 0, sy, 0, { noShadow: true });
-      for (const sx of [-5.15, 5.15]) box(shelf, 0.06, 1.1, 0.42, MAT.steel, sx, 0.5, 0);
+      box(shelf, 5, 0.03, 0.38, MAT.glass, 0, sy, 0, { noShadow: true });
+      box(shelf, 5, 0.034, 0.012, MAT.steel, 0, sy, -0.196, { noShadow: true });
     }
+    for (const sx of [-2.5, 0, 2.5]) box(shelf, 0.03, 0.62, 0.4, MAT.steel, sx, 0.28, 0);
     const colours = [0x7dd3fc, 0xfca5a5, 0xfde68a, 0x86efac, 0xc4b5fd, 0xfdba74, 0x67e8f9];
     for (let row = 0; row < 2; row++) {
-      for (let i = 0; i < 17; i++) {
+      for (let i = 0; i < 8; i++) {
         const n = i + row * 3;
         const bottle = fuse(reagentBottle(colours[i % colours.length], 0.19 + ((i + row) % 3) * 0.025, 0x1f2933, n, true));
         const [name, thai] = reagentName(n);
         loose(bottle, `ขวด ${name}`, `${thai} — อ่านฉลากก่อนใช้ทุกครั้ง`, { glass: true });
         bottle.rotation.y = Math.PI;
         bottle.scale.set(1.45, 1, 1.45);
-        bottle.position.set(-5 + i * 0.62 + (row % 2) * 0.18, row === 0 ? 0.022 : 0.542, 0);
+        bottle.position.set(-2.18 + i * 0.6 + (i > 3 ? 0.16 : 0), row === 0 ? 0.0155 : 0.5355, 0);
         shelf.add(bottle);
       }
     }
-    makeSign(shelf, 'REAGENTS ·Chemicals', 'เก็บสารเคมีในตู้ระบายอากาศ', 0, 1.2, -0.02, Math.PI, 3.4, 0.5, { width: 640, height: 120, titleSize: 40, subSize: 26 });
+    addSign(shelf, 1.7, 0.32, { title: 'ชั้นเก็บสารเคมี', sub: 'Reagents · อ่านฉลากก่อนใช้ทุกครั้ง', icon: 'flask', tone: 'teal', screws: true }, 0, 1.02, -0.02, Math.PI);
   }
 
   buildFumeHood() {
     const hood = new THREE.Group();
-    hood.position.set(4.5, 0, 5.35);
+    hood.position.set(4.5, 0, 6.0);
     // Front of the hood is -Z, i.e. facing the room centre.
     this.group.add(hood);
 
@@ -666,14 +664,19 @@ export class RealLabRoom {
     box(hood, 0.1, 1.55, 0.92, MAT.painted, -1.2, 1.78, 0);
     box(hood, 0.1, 1.55, 0.92, MAT.painted, 1.2, 1.78, 0);
     box(hood, 2.5, 0.16, 0.92, MAT.painted, 0, 2.58, 0);
-    box(hood, 2.5, 0.14, 0.92, MAT.cabinet, 0, 0.46, 0);
-    for (const px of [-0.85, 0.85]) box(hood, 0.7, 0.5, 0.04, MAT.cabinet, px, 0.45, -0.47);
+    box(hood, 2.4, 0.78, 0.84, MAT.cabinet, 0, 0.52, 0.02);
+    box(hood, 2.36, 0.13, 0.76, MAT.cove, 0, 0.065, 0.04);
+    for (const px of [-0.6, 0.6]) cupboardFront(hood, px, 0.52, -0.4, 1.19, 0.76, -1);
 
     // Interior work surface, cup sink and service outlets.
     box(hood, 2.2, 0.02, 0.75, MAT.steel, 0, 1.0, 0.05);
-    box(hood, 0.5, 0.1, 0.36, MAT.steel, -0.7, 1.02, 0.05);
+    for (const s of [-1, 1]) {
+      box(hood, 0.4, 0.02, 0.016, MAT.steel, -0.7, 1.018, 0.1 + s * 0.13);
+      box(hood, 0.016, 0.02, 0.276, MAT.steel, -0.7 + s * 0.192, 1.018, 0.1);
+    }
+    box(hood, 0.37, 0.004, 0.25, MAT.darkSteel, -0.7, 1.011, 0.1);
     for (let i = 0; i < 4; i++) {
-      cyl(hood, 0.026, 0.026, 0.035, [MAT.red, MAT.blue, MAT.yellow, MAT.green][i], 0.45 + i * 0.18, 1.15, 0.34, 12);
+      cyl(hood, 0.026, 0.026, 0.035, [MAT.red, MAT.blue, MAT.yellow, MAT.green][i], 0.45 + i * 0.18, 1.15, 0.385, 16, { rotX: Math.PI / 2 });
     }
     box(hood, 2.15, 0.04, 0.06, MAT.led, 0, 2.42, -0.3, { noShadow: true });
 
@@ -690,19 +693,21 @@ export class RealLabRoom {
     this.register(this.sash, 'ตู้ดูดควัน — กดเพื่อเลื่อนกระจกหน้าตู้ (Fume hood sash)', { isLabFumeHood: true });
 
     // Extract duct to ceiling.
-    cyl(hood, 0.19, 0.19, 1.0, MAT.darkSteel, 0, 3.08, 0.32, 18);
-    box(hood, 0.5, 0.08, 0.5, MAT.steel, 0, 3.52, 0.32);
-    makeSign(hood, 'FUME HOOD 04', 'ตู้ดูดควัน · เปิดไฟและดูดควันก่อนใช้', 0, 2.82, -0.5, Math.PI, 2.2, 0.34, {
-      width: 640, height: 100, titleSize: 42, subSize: 24, accent: '#facc15'
-    });
+    cyl(hood, 0.19, 0.19, 0.96, MAT.darkSteel, 0, 3.12, 0.2, 24);
+    box(hood, 0.5, 0.06, 0.5, MAT.steel, 0, 3.565, 0.2);
+    addSign(hood, 1.7, 0.3, { title: 'ตู้ดูดควัน 04', sub: 'Fume Hood · เปิดไฟและพัดลมก่อนใช้', icon: 'wind', tone: 'amber' }, 0, 2.82, -0.5, Math.PI);
     addContactShadow(hood, 2.7, 1.2, 0.005, 0.35);
   }
 
   buildBiosafetyCabinet() {
     const cab = new THREE.Group();
-    cab.position.set(-5.1, 0, 5.4);
+    cab.position.set(-5.1, 0, 6.05);
     this.group.add(cab);
-    box(cab, 1.5, 0.75, 0.78, MAT.cabinet, 0, 0.42, 0);
+    box(cab, 1.5, 0.7, 0.78, MAT.cabinet, 0, 0.47, 0);
+    box(cab, 1.44, 0.13, 0.7, MAT.cove, 0, 0.065, 0.02);
+    cupboardFront(cab, 0, 0.47, -0.39, 1.48, 0.68, -1);
+    box(cab, 1.4, 1.02, 0.03, MAT.painted, 0, 1.39, 0.4);
+    for (let i = 0; i < 9; i++) box(cab, 1.2, 0.004, 0.012, MAT.darkSteel, 0, 0.882, -0.36 + i * 0.022, { noShadow: true });
     box(cab, 1.6, 0.08, 0.85, MAT.steel, 0, 0.84, 0);
     for (const px of [-0.72, 0.72]) box(cab, 0.06, 1.0, 0.85, MAT.painted, px, 1.4, 0);
     box(cab, 1.5, 0.1, 0.85, MAT.painted, 0, 1.95, 0);
@@ -711,28 +716,40 @@ export class RealLabRoom {
     glass.userData.noShadow = true;
     cab.add(glass);
     box(cab, 1.4, 0.04, 0.06, MAT.led, 0, 1.86, -0.4, { noShadow: true });
-    makeSign(cab, 'BIOHAZARD CABINET', 'ตู้ความปลอดภัยทางชีวภาพ · Class II', 0, 2.18, -0.44, Math.PI, 1.5, 0.3, {
-      width: 640, height: 120, titleSize: 38, subSize: 24, accent: '#f87171'
-    });
+    addSign(cab, 1.4, 0.26, { title: 'ตู้ความปลอดภัยทางชีวภาพ', sub: 'Biosafety Cabinet · Class II', icon: 'microbe', tone: 'red' }, 0, 2.14, -0.44, Math.PI);
     addContactShadow(cab, 1.8, 1.1, 0.005, 0.3);
   }
 
   buildIncubator() {
     const inc = new THREE.Group();
-    inc.position.set(-2.5, 0, 6.0);
+    inc.position.set(-2.5, 0, 6.1);
     this.group.add(inc);
     box(inc, 0.92, 1.9, 0.76, MAT.painted, 0, 0.95, 0);
-    box(inc, 0.78, 1.2, 0.03, MAT.glass, 0, 1.2, -0.39, { noShadow: true });
-    for (let i = 0; i < 3; i++) box(inc, 0.72, 0.02, 0.3, MAT.steel, 0, 0.82 + i * 0.34, -0.18, { noShadow: true });
-    box(inc, 0.5, 0.16, 0.04, MAT.black, 0, 2.02, -0.39, { noShadow: true });
+    // Door with a window; dishes and flasks of culture stand behind it
+    for (const s of [-1, 1]) {
+      box(inc, 0.1, 1.5, 0.05, MAT.front, s * 0.39, 0.85, -0.405);
+      box(inc, 0.68, 0.14, 0.05, MAT.front, 0, 0.85 + s * 0.68, -0.405);
+    }
+    box(inc, 0.68, 1.22, 0.004, MAT.darkSteel, 0, 0.85, -0.382, { noShadow: true });
+    for (let i = 0; i < 3; i++) {
+      const y = 0.36 + i * 0.36;
+      box(inc, 0.66, 0.012, 0.03, MAT.steel, 0, y, -0.397, { noShadow: true });
+      for (let k = 0; k < 5; k++) box(inc, 0.095, 0.018, 0.016, i % 2 ? MAT.amber : MAT.painted, -0.25 + k * 0.125, y + 0.016 + 0.0, -0.394, { noShadow: true });
+      for (let k = 0; k < 5; k++) if ((k + i) % 2) box(inc, 0.095, 0.018, 0.016, i % 2 ? MAT.amber : MAT.painted, -0.25 + k * 0.125, y + 0.037, -0.394, { noShadow: true });
+    }
+    box(inc, 0.7, 1.24, 0.004, MAT.glass, 0, 0.85, -0.42, { noShadow: true });
+    cyl(inc, 0.011, 0.011, 0.5, MAT.steel, 0.39, 0.95, -0.47, 14);
+    for (const s of [-1, 1]) cyl(inc, 0.007, 0.007, 0.05, MAT.steel, 0.39, 0.95 + s * 0.2, -0.45, 8, { rotX: Math.PI / 2 });
+    box(inc, 0.5, 0.15, 0.02, MAT.black, 0, 1.75, -0.388, { noShadow: true });
     const display = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.1), new THREE.MeshBasicMaterial({ map: makeDigitTexture('37.0°C', '#4ade80'), toneMapped: false }));
-    display.position.set(0, 2.02, -0.415);
+    display.position.set(0, 1.75, -0.4);
     display.rotation.y = Math.PI;
     display.userData.noShadow = true;
     inc.add(display);
     // Invisible door hitbox: easy to target with a VR laser pointer.
     const door = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 1.75), new THREE.MeshBasicMaterial({ visible: false }));
-    door.position.set(-2.5, 0.98, 5.61);
+    door.position.set(-2.5, 0.98, 5.58);
+    door.rotation.y = Math.PI;
     this.group.add(door);
     this.register(door, 'ตู้ฟักไข่ Incubator — 37°C, 5% CO₂', { isLabIncubator: true, noShadow: true });
     addContactShadow(inc, 1.2, 1.0, 0.005, 0.3);
@@ -740,7 +757,7 @@ export class RealLabRoom {
 
   buildCentrifuge() {
     const cen = new THREE.Group();
-    cen.position.set(0.4, 0, 5.8);
+    cen.position.set(0.4, 0, 6.02);
     this.group.add(cen);
     put(cen, lathe([[0.0001, 0], [0.38, 0], [0.42, 0.04], [0.42, 0.34], [0.36, 0.41], [0.31, 0.42]], 48), MAT.painted, 0, 0.975, 0);
     box(cen, 0.5, 0.16, 0.06, MAT.black, 0, 1.19, -0.4);
@@ -761,14 +778,14 @@ export class RealLabRoom {
       this.rotor.add(holder);
     }
     this.lid = new THREE.Group();
-    this.lid.position.set(0, 1.42, -0.3);
+    this.lid.position.set(0, 1.405, 0);
     cen.add(this.lid);
-    const lidDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.045, 32), MAT.glass);
-    lidDisc.rotation.x = Math.PI / 2;
-    lidDisc.position.set(0, 0, 0.3);
-    lidDisc.userData.noShadow = true;
-    this.lid.add(lidDisc);
-    box(this.lid, 0.66, 0.05, 0.05, MAT.steel, 0, 0, 0);
+    // Clear dome closed over the rotor
+    const dome = put(this.lid, lathe([[0.312, 0], [0.306, 0.05], [0.27, 0.105], [0.19, 0.145], [0.09, 0.16], [0.0001, 0.163]], 48), MAT.glass);
+    dome.castShadow = false;
+    dome.userData.noShadow = true;
+    put(this.lid, new THREE.TorusGeometry(0.313, 0.012, 10, 48), MAT.steel).rotation.x = Math.PI / 2;
+    cyl(this.lid, 0.022, 0.028, 0.026, MAT.black, 0, 0.172, 0, 20);
     const display = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.09), new THREE.MeshBasicMaterial({ map: makeDigitTexture('12000', '#facc15'), toneMapped: false }));
     display.position.set(0, 1.19, -0.434);
     display.rotation.y = Math.PI;
@@ -854,12 +871,13 @@ export class RealLabRoom {
     box(eye, 0.6, 0.85, 0.16, MAT.green, 0, 1.05, 0);
     cyl(eye, 0.2, 0.2, 0.06, MAT.steel, 0, 0.86, 0.16, 20);
     for (const sx of [-0.09, 0.09]) cyl(eye, 0.025, 0.025, 0.06, MAT.steel, sx, 0.96, 0.2, 12);
-    cyl(eye, 0.045, 0.045, 0.1, MAT.steel, 0, 2.85, 0, 16);
-    cyl(eye, 0.32, 0.32, 0.03, MAT.steel, 0, 2.78, 0, 24);
-    cyl(eye, 0.008, 0.008, 0.5, MAT.red, 0.22, 2.45, 0, 8);
-    makeSign(eye, 'EYEWASH / SHOWER', 'ล้างตาและอาบน้ำฉุกเฉิน', 0, 1.72, 0.1, 0, 0.7, 0.24, {
-      width: 512, height: 160, titleSize: 30, subSize: 22, bg: '#166534', accent: '#bbf7d0'
-    });
+    // Shower: a pipe up the wall and out over the head, with a pull handle
+    put(eye, tube([[0, 1.45, 0.02], [0, 2.4, -0.05], [0, 2.85, -0.05], [0, 2.97, 0.06], [0, 2.98, 0.4], [0, 2.94, 0.5], [0, 2.84, 0.52]], 0.022, 60, 14), MAT.steel);
+    put(eye, lathe([[0.024, 0.06], [0.05, 0.05], [0.15, 0.012], [0.155, 0], [0.0001, 0]], 36), MAT.steel, 0, 2.79, 0.52);
+    cyl(eye, 0.005, 0.005, 0.72, MAT.steel, 0.1, 2.61, 0.3, 8);
+    box(eye, 0.12, 0.014, 0.014, MAT.steel, 0.05, 2.97, 0.3);
+    put(eye, new THREE.TorusGeometry(0.055, 0.009, 8, 3), MAT.red, 0.1, 2.21, 0.3).rotation.z = Math.PI / 2;
+    addSign(eye, 0.72, 0.22, { title: 'ที่ล้างตาและฝักบัวฉุกเฉิน', sub: 'Eyewash & Shower', icon: 'eye', tone: 'green', solid: true }, 0.52, 1.68, -0.1);
     this.register(eye, 'สถานีล้างตาฉุกเฉิน — กดเพื่อตรวจสอบการทำงาน', { isLabSafety: true });
 
     // Fire extinguisher on the right wall.
@@ -878,39 +896,18 @@ export class RealLabRoom {
     put(body, tube([[-0.04, 1.52, 0.16], [-0.18, 1.45, 0.18], [-0.19, 1.2, 0.24], [-0.14, 1.03, 0.27]], 0.017, 28, 10), MAT.black);
     cyl(body, 0.017, 0.036, 0.09, MAT.black, -0.13, 0.985, 0.275, 16);
     loose(fuse(body), 'ถังดับเพลิง', 'เล็งที่ฐานไฟแล้วส่ายไปมา', { use: 'spray', nozzle: [-0.13, 0.93, 0.275] });
-    makeSign(fire, 'FIRE', 'ถังดับเพลิง', 0, 1.72, 0.12, 0, 0.48, 0.22, {
-      width: 360, height: 140, titleSize: 52, subSize: 26, bg: '#7f1d1d', accent: '#fecaca'
-    });
-
-    // Segregated waste station.
-    const waste = new THREE.Group();
-    waste.position.set(-5.7, 0, 3.2);
-    this.group.add(waste);
-    const bins = [
-      { x: -0.45, c: 0xdc2626, label: 'BIOHAZARD' },
-      { x: 0, c: 0xf59e0b, label: 'SHARPS' },
-      { x: 0.45, c: 0x2563eb, label: 'CHEMICAL' }
-    ];
-    for (const b of bins) {
-      const one = new THREE.Group();
-      one.position.x = b.x;
-      waste.add(one);
-      const mat = new THREE.MeshStandardMaterial({ color: b.c, roughness: 0.62 });
-      put(one, lathe([[0.0001, 0.015], [0.145, 0.015], [0.16, 0.045], [0.182, 0.5], [0.192, 0.52]], 32), mat, 0, 0, 0);
-      put(one, lathe([[0.198, 0.515], [0.198, 0.545], [0.15, 0.58], [0.05, 0.6], [0.0001, 0.602]], 32), MAT.black, 0, 0, 0);
-      box(one, 0.2, 0.09, 0.01, MAT.painted, 0, 0.36, 0.17, { noShadow: true });
-      makeSign(one, b.label, '', 0, 0.36, 0.178, 0, 0.2, 0.08, {
-        width: 320, height: 120, titleSize: 34, bg: '#111827', accent: '#ffffff'
-      });
-      addContactShadow(one, 0.55, 0.55, 0.004, 0.3);
-      fuse(one);
-    }
+    addSign(fire, 0.24, 0.32, { title: 'ถังดับเพลิง', sub: 'Fire Extinguisher', icon: 'extinguisher', tone: 'red', solid: true }, 0, 1.86, -0.165);
 
     // Safety rules poster.
-    makeSign(this.group, 'LAB SAFETY RULES', 'PPE · ไม่รับประทานในแล็บ · ระบายอากาศ · แจ้งอุบัติเหตุทันที',
-      6.94, 2.15, -0.3, -Math.PI / 2, 2.5, 1.0, {
-        width: 768, height: 280, titleSize: 46, subSize: 24, bg: '#0f2c3d', accent: '#38bdf8'
-      });
+    addSign(this.group, 2.5, 0.96, {
+      title: 'กฎความปลอดภัยในห้องแล็บ', sub: 'Laboratory Safety Rules', tone: 'blue', screws: true,
+      rules: [
+        ['goggles', 'สวมอุปกรณ์ป้องกัน', 'แว่น ถุงมือ เสื้อกาวน์'],
+        ['nofood', 'ห้ามกินและดื่ม', 'ทุกพื้นที่ในห้อง'],
+        ['wind', 'ระบายอากาศ', 'ใช้สารระเหยในตู้ดูดควัน'],
+        ['warn', 'แจ้งอุบัติเหตุทันที', 'บอกอาจารย์ทุกครั้ง']
+      ]
+    }, 6.98, 2.1, -0.95, -Math.PI / 2);
   }
 
   buildStorage() {
@@ -940,10 +937,8 @@ export class RealLabRoom {
     fridge.add(fridgeDisplay);
 
     // Ceiling-hung emergency exit sign above the return door.
-    box(this.group, 0.9, 0.03, 0.28, MAT.darkSteel, 0, 3.34, -6.36, { noShadow: true });
-    makeSign(this.group, 'EXIT →', 'ทางออกฉุกเฉิน', 0, 3.2, -6.33, 0, 0.86, 0.28, {
-      width: 512, height: 160, titleSize: 62, subSize: 24, bg: '#064e3b', accent: '#6ee7b7'
-    });
+    box(this.group, 0.7, 0.025, 0.2, MAT.darkSteel, 0, 2.875, -6.36, { noShadow: true });
+    addSign(this.group, 0.66, 0.2, { title: 'ทางออก', sub: 'EXIT', icon: 'door', tone: 'green', solid: true, depth: 0.03 }, 0, 2.762, -6.33);
   }
 
   buildReturnDoor() {
@@ -954,9 +949,7 @@ export class RealLabRoom {
     box(door, 1.34, 2.34, 0.02, MAT.painted, 0, 0, 0.04);
     box(door, 1.02, 1.5, 0.01, MAT.glass, 0, 0.2, 0.06, { noShadow: true });
     box(door, 0.04, 0.24, 0.05, MAT.steel, 0.55, -0.2, 0.08);
-    makeSign(door, 'BACK TO CLASSROOM', 'กลับห้องเรียนเดิม (กดที่ประตู)', 0, -0.92, 0.06, 0, 1.36, 0.26, {
-      width: 640, height: 120, titleSize: 36, subSize: 26, accent: '#38bdf8'
-    });
+    addSign(door, 1.16, 0.24, { title: 'กลับห้องเรียน', sub: 'คลิกที่ประตู หรือกด L', icon: 'back', tone: 'teal', depth: 0.006 }, 0, -0.9, 0.062);
     const hitbox = new THREE.Mesh(new THREE.PlaneGeometry(1.44, 2.42), new THREE.MeshBasicMaterial({ visible: false }));
     hitbox.position.z = 0.09;
     door.add(hitbox);
@@ -968,14 +961,7 @@ export class RealLabRoom {
     g.position.set(5.1, 1.5, -7.42);
     box(g, 0.9, 0.62, 0.06, MAT.darkSteel, 0, 0, 0);
     for (const sx of [-0.43, 0.43]) for (const sy of [-0.29, 0.29]) cyl(g, 0.014, 0.014, 0.016, MAT.steel, sx, sy, 0.035, 14, { rotX: Math.PI / 2 });
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(0.82, 0.54), new THREE.MeshBasicMaterial({
-      map: signTexture('ห้องแล็บวิจัย', 'กดเพื่อเข้า · หรือกด L', {
-        width: 512, height: 240, titleSize: 46, subSize: 26, accent: '#22d3ee'
-      }), toneMapped: false
-    }));
-    face.position.z = 0.04;
-    face.userData.noShadow = true;
-    g.add(face);
+    addSign(g, 0.82, 0.54, { title: 'ห้องแล็บวิจัย', sub: 'คลิกเพื่อเข้า หรือกด L', icon: 'flask', tone: 'teal', depth: 0.008 }, 0, 0, 0.04);
     const hitbox = new THREE.Mesh(new THREE.PlaneGeometry(0.94, 0.66), new THREE.MeshBasicMaterial({ visible: false }));
     hitbox.position.z = 0.06;
     hitbox.userData = { name: 'ประตูห้องปฏิบัติการวิจัย — กดเพื่อสลับห้อง', isLabEnter: true, noShadow: true };
@@ -1008,12 +994,7 @@ export class RealLabRoom {
     }
     put(gas, tube([[0.18, 1.37, 0], [0.3, 1.25, 0], [0.28, 0.7, 0.02], [0.33, 0.3, 0]], 0.012, 28, 8), MAT.black);
     cyl(gas, 0.13, 0.13, 0.025, MAT.steel, 0, 0.04, 0, 24);
-    for (let i = 0; i < 3; i++) {
-      cyl(gas, 0.01, 0.01, 0.62, MAT.steel, 0.19, 0.5 + i * 0.18, 0, 6, { noShadow: true });
-    }
-    makeSign(gas, 'N₂', 'Gas cylinder — secured', 0, 0.75, 0.172, 0, 0.24, 0.2, {
-      width: 240, height: 180, titleSize: 92, subSize: 18, bg: '#14532d', accent: '#bbf7d0'
-    });
+    addSign(gas, 0.2, 0.2, { title: 'N₂ ไนโตรเจน', sub: 'ล่ามโซ่ไว้เสมอ', icon: 'warn', tone: 'green', depth: 0.004 }, 0, 0.75, 0.178);
     addContactShadow(gas, 0.7, 0.7, 0.004, 0.3);
     loose(fuse(gas), 'ถังแก๊สไนโตรเจน', 'ของจริงหนักราว 60 กก. และต้องล่ามโซ่ไว้เสมอ', { big: true });
 
@@ -1088,10 +1069,11 @@ export class RealLabRoom {
     poster.rotation.y = -Math.PI / 2;
     this.group.add(poster);
 
-    // Analytical balance with draft shield on the second island.
+    // Analytical balance with draft shield.
     const scale = new THREE.Group();
-    scale.position.set(-0.7, 0.96, -0.35);
-    this.benchB.add(scale);
+    scale.position.set(2.45, 0.9585, 6.02);
+    scale.rotation.y = Math.PI;
+    this.group.add(scale);
     box(scale, 0.34, 0.16, 0.34, MAT.painted, 0, 0.08, 0);
     box(scale, 0.26, 0.02, 0.26, MAT.steel, 0, 0.17, 0);
     box(scale, 0.3, 0.24, 0.3, MAT.glass, 0, 0.3, 0, { noShadow: true });

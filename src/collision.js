@@ -13,12 +13,11 @@ export const OBSTACLES = {
   classroom: [
     ...[-2.4, 1.8, 5.2].flatMap(z => [pod(-2.2, z), pod(2.2, z)]),
     [-3.42, -1.78, -6.22, -5.38], // teacher's desk
-    around(0.35, -4.3, 0.3, 0.25), // Dr. Bio
-    [1.23, 3.57, -6.17, -5.03], // supply bench
+    [1.33, 3.47, -6.07, -5.13], // supply bench
     [7.0, 7.5, -0.33, 0.53], // frog tank
     [6.94, 7.5, -1.81, -0.99], // specimen fridge
     [6.94, 7.5, 1.25, 2.75], // hand-washing sink
-    [-6.66, -5.14, 6.76, 7.24], // waste bins
+    [-6.66, -5.14, 6.95, 7.5], // waste bins
     [5.95, 6.45, -6.45, -5.95], // skeleton
     [6.92, 7.5, -4.76, -2.24], // wall cabinet
     [6.55, 7.5, 3.77, 6.0], // tall cabinet by the back door
@@ -27,18 +26,18 @@ export const OBSTACLES = {
   lab: [
     [-4.25, -0.75, -0.5, 0.9], // island bench 1
     [0.75, 4.25, -0.5, 0.9], // island bench 2
-    [-6.5, -5.4, -2.35, 1.35], // sink bench
-    [-6.35, 6.35, 5.42, 6.5], // back counter and the equipment along it
-    [3.15, 5.85, 4.75, 5.95], // fume hood
-    [-6.0, -4.2, 4.85, 5.95], // biosafety cabinet
+    [-7.0, -5.98, -2.35, 1.35], // sink bench
+    [-7.0, 7.0, 5.63, 6.5], // back counter and the equipment along it
+    [3.23, 5.77, 5.5, 6.5], // fume hood
+    [-5.92, -4.28, 5.58, 6.5], // biosafety cabinet
     [-7.0, -6.4, -3.62, -2.78], // fridge
     [-7.0, -6.5, 3.25, 3.95], // eyewash
     [6.45, 7.0, 3.95, 4.45], // extinguisher bracket
-    [-6.35, -5.05, 3.0, 3.4] // waste bins
+    [-7.0, -6.52, 1.68, 3.02] // waste bins
   ]
 };
 
-// Things that can be carried off (the gas cylinder), by the object itself
+// Things that change place (the gas cylinder, Dr. Bio), by the object itself
 const movable = { classroom: new Map(), lab: new Map() };
 
 /** Say where a movable thing stands, or null while it is out of the way. */

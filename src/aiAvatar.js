@@ -1,3 +1,4 @@
+import { setObstacle } from './collision.js';
 import * as THREE from 'three';
 import { drawLabel, plain } from './icons.js';
 import { sound } from './audio.js';
@@ -47,6 +48,7 @@ export class AIAvatar {
     this.bubbleCanvas.height = 300;
     this.bubbleCtx = this.bubbleCanvas.getContext('2d');
     this.bubbleTex = new THREE.CanvasTexture(this.bubbleCanvas);
+    this.bubbleTex.colorSpace = THREE.SRGBColorSpace;
 
     const mat = new THREE.MeshBasicMaterial({
       map: this.bubbleTex,
@@ -267,8 +269,17 @@ export class AIAvatar {
     return reply;
   }
 
+  /** He strolls about, so what keeps the player from walking through him goes along. */
+  standHere() {
+    const { x, z } = this.group.position;
+    if (this.stood && Math.hypot(x - this.stood.x, z - this.stood.z) < 0.02) return;
+    this.stood = { x, z };
+    setObstacle('classroom', this, [x - 0.24, x + 0.24, z - 0.2, z + 0.2]);
+  }
+
   update(time, delta, playerWorldPos) {
     const pos = this.group.position;
+    this.standHere();
     const talking = this.talkTimer > 0;
     this.talkTimer = Math.max(0, this.talkTimer - delta);
     this.replyTimer = Math.max(0, this.replyTimer - delta);

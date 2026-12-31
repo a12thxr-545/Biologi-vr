@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { setLabel } from './icons.js';
+import { signBoard } from './models/signs.js';
 import { fx } from './effects.js';
 import { flames } from './flames.js';
 import { sound } from './audio.js';
@@ -38,7 +39,9 @@ export class Wellness {
     this.after = null; // finished and not washed yet: { station, left }
     this.severity = 0; // 0 well … 1 fully ill
     this.incubating = 0;
-    this.water = false;
+    this.sinks = {}; // room → { water, lever, stream, pool, at }
+    this.soap = 0; // squirts of soap on the hands
+    this.wet = false;
     this.washing = 0;
     this.open = false;
     this.lid = 0;
@@ -46,6 +49,7 @@ export class Wellness {
     this.group = new THREE.Group();
     app.classroomScene.group.add(this.group);
     this.buildSink();
+    this.buildLabSink();
     this.buildCabinet();
     this.buildVeil();
   }
@@ -87,43 +91,103 @@ export class Wellness {
     // Tap: low arc
     put(g, cylinder(0.026, 0.03, 0.02, 24), chrome(), 0, COUNTER + 0.01, 0.075);
     put(g, tube([[0, COUNTER, 0.075], [0, 0.86, 0.078], [0, 0.893, 0.13], [0, 0.892, 0.22], [0, 0.872, 0.268]], 0.012, 30, 14), chrome());
-    this.lever = new THREE.Group();
-    this.lever.position.set(0.075, COUNTER, 0.085);
-    put(this.lever, cylinder(0.016, 0.019, 0.045, 20), chrome(), 0, 0.022, 0);
-    put(this.lever, rbox(0.014, 0.01, 0.1, 0.004), chrome(), 0, 0.05, 0.035);
-    g.add(this.lever);
-    this.hitBox(this.lever, 0.26, 0.13, 0.2, -0.05, 0.07, 0.04);
-    this.click(this.lever, 'ก๊อกน้ำ (คลิกเพื่อเปิด/ปิด)', () => this.toggleWater());
+    const lever = new THREE.Group();
+    lever.position.set(0.075, COUNTER, 0.085);
+    put(lever, cylinder(0.016, 0.019, 0.045, 20), chrome(), 0, 0.022, 0);
+    put(lever, rbox(0.014, 0.01, 0.1, 0.004), chrome(), 0, 0.05, 0.035);
+    this.hitBox(lever, 0.26, 0.13, 0.2, -0.05, 0.07, 0.04);
+    this.addSink('classroom', g, {
+      lever,
+      basin: [0, 0.755, 0.31, 0.56, 0.06, 0.34],
+      stream: [0, 0.732, 0.872, 0.272],
+      pool: [0, 0.7335, 0.3],
+      soap: [-0.42, COUNTER, 0.36],
+      towel: [0.5, COUNTER, 0.32],
+      list: this.interactiveObjects
+    });
+    const sign = signBoard(0.7, 0.18, { title: 'ล้างมือก่อนและหลังทดลอง', sub: 'กดสบู่ ถูให้ทั่ว 20 วินาที แล้วเช็ดให้แห้ง', icon: 'soap', tone: 'blue', screws: true });
+    sign.position.set(0, 1.2, 0.02);
+    g.add(sign);
+    compact(g, this.running);
+    addContactShadow(g, 1.7, 0.95, 0.012, 0.34);
+  }
 
-    this.basin = new THREE.Group();
-    this.basin.position.set(0, 0.755, 0.31);
-    this.hitBox(this.basin, 0.56, 0.06, 0.34, 0, 0, 0);
-    g.add(this.basin);
-    this.click(this.basin, 'อ่างล้างมือ (เปิดน้ำแล้วคลิกเพื่อล้างมือ)', () => this.wash());
+  /** The bench sink in the research lab gets the same working parts. */
+  buildLabSink() {
+    const { labRoom } = this.app;
+    const lever = new THREE.Group();
+    lever.position.set(-0.34, 0.985, 0.15);
+    lever.rotation.y = Math.PI / 2;
+    put(lever, cylinder(0.02, 0.024, 0.05, 20), chrome(), 0.05, 0.02, 0);
+    put(lever, rbox(0.1, 0.014, 0.022, 0.005), mat(0x1d4ed8, 0.35, 0.4), 0.08, 0.05, 0).rotation.z = 0.2;
+    this.hitBox(lever, 0.24, 0.34, 0.16, 0.02, 0.14, 0.05);
+    this.addSink('lab', labRoom.sinkBench, {
+      lever,
+      basin: [0.04, 0.93, 0.15, 0.5, 0.1, 0.66],
+      stream: [-0.175, 0.85, 1.225, 0.15],
+      pool: [0, 0.8505, 0.15],
+      soap: [-0.2, 0.9575, 0.66],
+      towel: [-0.2, 0.9575, -0.42],
+      turn: Math.PI / 2,
+      list: labRoom.interactiveObjects
+    });
+  }
+
+  /** Tap, basin, soap pump and paper towel that work. `stream` is [x, bottom, top, z]. */
+  addSink(room, g, { lever, basin, stream, pool, soap, towel, turn = 0, list }) {
+    const add = (object, name, act) => {
+      object.userData = { name, wellness: act };
+      list.push(object);
+    };
+    g.add(lever);
+    add(lever, 'ก๊อกน้ำ (คลิกเพื่อเปิด/ปิด)', () => this.toggleWater());
+    const bowl = new THREE.Group();
+    bowl.position.set(...basin.slice(0, 3));
+    this.hitBox(bowl, ...basin.slice(3), 0, 0, 0);
+    g.add(bowl);
+    add(bowl, 'อ่างล้างมือ (เปิดน้ำ กดสบู่ แล้วคลิกเพื่อล้างมือ)', () => this.wash());
 
     const flow = ownMat(0xcfeaf8, 0.08);
     Object.assign(flow, { transparent: true, opacity: 0.6, depthWrite: false });
-    this.stream = put(g, new THREE.CylinderGeometry(0.0075, 0.0055, 0.14, 14), flow, 0, 0.802, 0.272);
-    this.pool = put(g, new THREE.CircleGeometry(0.13, 32), flow, 0, 0.7335, 0.3);
-    this.pool.rotation.x = -Math.PI / 2;
-    [this.stream, this.pool].forEach(m => {
+    const [x, bottom, top, z] = stream;
+    const sink = { water: false, dry: 0, lever, rest: lever.rotation.y };
+    sink.stream = put(g, new THREE.CylinderGeometry(0.0075, 0.0055, top - bottom, 14), flow, x, (top + bottom) / 2, z);
+    sink.pool = put(g, new THREE.CircleGeometry(0.13, 32), flow, ...pool);
+    sink.pool.rotation.x = -Math.PI / 2;
+    [sink.stream, sink.pool].forEach(m => {
       m.visible = false;
       m.castShadow = false;
       m.userData.noShadow = true;
     });
-    this.sinkAt = new THREE.Vector3(7.18, 0.75, SINK_Z);
+    g.updateWorldMatrix(true, false);
+    sink.at = g.localToWorld(new THREE.Vector3(...basin.slice(0, 3)));
+    this.sinks[room] = sink;
 
-    const soap = loose(soapBottle(), 'สบู่ล้างมือ', 'ถูให้ทั่วอย่างน้อย 20 วินาที');
-    soap.position.set(-0.5, COUNTER, 0.3);
-    g.add(soap);
-    const towel = loose(towelRoll(), 'กระดาษเช็ดมือ', 'เช็ดให้แห้งหลังล้างทุกครั้ง');
-    towel.position.set(0.52, COUNTER, 0.32);
-    g.add(towel);
-    const sign = labelPlane(['ล้างมือก่อนและหลังทดลอง'], 0.62, 0.1, { bg: '#ecfdf5', fg: '#065f46', accent: '#10b981' });
-    sign.position.set(0, 0.24, 0.489);
-    g.add(sign);
-    compact(g, [this.stream, this.pool]);
-    addContactShadow(g, 1.7, 0.95, 0.012, 0.34);
+    const bottle = soapBottle();
+    bottle.position.set(...soap);
+    bottle.rotation.y = turn;
+    this.hitBox(bottle, 0.13, 0.25, 0.14, 0, 0.12, 0.01);
+    g.add(bottle);
+    add(bottle, 'สบู่ล้างมือ (คลิกเพื่อกด)', () => this.pressSoap(bottle));
+    const paper = towelRoll();
+    paper.position.set(...towel);
+    paper.rotation.y = turn;
+    this.hitBox(paper, 0.16, 0.28, 0.16, 0, 0.14, 0);
+    g.add(paper);
+    add(paper, 'กระดาษเช็ดมือ (คลิกเพื่อดึง)', () => this.app.cleanup.pull(paper));
+  }
+
+  /** What only shows while a tap runs. */
+  get running() {
+    return Object.values(this.sinks).flatMap(s => [s.stream, s.pool]);
+  }
+
+  get sink() {
+    return this.sinks[this.app.activeRoom];
+  }
+
+  get water() {
+    return this.sink.water;
   }
 
   buildCabinet() {
@@ -143,7 +207,7 @@ export class Wellness {
     const green = new THREE.MeshStandardMaterial({ color: 0x12a05c, roughness: 0.45 });
     put(this.door, rbox(0.055, 0.19, 0.008, 0.003), green, 0.27, 0.07, 0.012);
     put(this.door, rbox(0.19, 0.055, 0.008, 0.003), green, 0.27, 0.07, 0.012);
-    const name = labelPlane(['ตู้ยา'], 0.24, 0.075, { bg: '#f4f7f8', fg: '#0f5132', accent: '#f4f7f8' });
+    const name = labelPlane(['ตู้ยา'], 0.3, 0.1, { bg: '#f4f7f8', fg: '#0f5132', accent: '#f4f7f8' });
     name.position.set(0.27, -0.14, 0.011);
     this.door.add(name);
     put(this.door, cylinder(0.007, 0.007, 0.1, 12), chrome(), 0.5, 0, 0.03);
@@ -279,6 +343,7 @@ export class Wellness {
 
   /** The player's hands are on an experiment. */
   touch(station) {
+    if (station.room === 'lab') return; // gloves are worn there
     if (this.after?.station === station || this.session?.station === station) return;
     if (this.after) this.risk();
     else if (!this.clean) this.risk();
@@ -345,42 +410,71 @@ export class Wellness {
     return true;
   }
 
-  toggleWater(on = !this.water) {
-    if (on === this.water) return;
-    this.water = on;
-    this.dry = 0;
+  /** A line of text above the sink in use. */
+  say(text, color, size = 0.5) {
+    const { at } = this.sink;
+    fx.label(at.clone().setY(at.y + 0.3), text, color, size);
+  }
+
+  toggleWater(on = !this.water, sink = this.sink) {
+    if (on === sink.water) return;
+    sink.water = on;
+    sink.dry = 0;
     sound.playMechanicalKnob();
-    const from = this.lever.rotation.y;
-    fx.animate(null, 0.2, t => (this.lever.rotation.y = from + ((on ? -0.9 : 0) - from) * t));
-    this.stream.visible = this.pool.visible = on;
+    const from = sink.lever.rotation.y;
+    fx.animate(null, 0.2, t => (sink.lever.rotation.y = from + (sink.rest + (on ? -0.9 : 0) - from) * t));
+    sink.stream.visible = sink.pool.visible = on;
     if (!on) this.washing = 0;
   }
 
+  /** The pump goes down and comes back, and leaves soap on the hand. */
+  pressSoap(bottle) {
+    if (bottle.pressed) return;
+    bottle.pressed = true;
+    const { pump } = bottle;
+    fx.animate(null, 0.42, t => (pump.position.y = -0.016 * Math.sin(Math.PI * Math.min(1, t)) ** 0.7), () => {
+      pump.position.y = 0;
+      bottle.pressed = false;
+    });
+    sound.playLiquidDrop();
+    // A blob from the spout into the palm just below it
+    const from = bottle.localToWorld(new THREE.Vector3(0, 0.185, 0.05));
+    const blob = new THREE.Mesh(new THREE.SphereGeometry(0.008, 14, 10), mat(0xc9f2e2, 0.15));
+    blob.userData.noShadow = true;
+    fx.animate(blob, 0.4, t => blob.position.copy(from).setY(from.y - 0.09 * t * t));
+    this.soap = Math.min(3, this.soap + 1);
+    if (!this.washing) this.say(this.water ? 'มีสบู่แล้ว · คลิกที่อ่างเพื่อล้าง' : 'มีสบู่แล้ว · เปิดก๊อกน้ำ', '#0f7b6c');
+  }
+
   wash() {
-    if (!this.water) return fx.label(this.sinkAt.clone().setY(1.05), 'เปิดก๊อกน้ำก่อน', '#b45309', 0.5);
     if (this.washing) return;
+    if (!this.water) return this.say('เปิดก๊อกน้ำก่อน', '#b45309');
+    if (!this.soap) return this.say('กดสบู่ก่อน', '#b45309');
     this.washing = 0.001;
     this.bubble = 0;
-    fx.label(this.sinkAt.clone().setY(1.05), 'กำลังล้างมือ… อยู่ใกล้อ่างไว้', '#0369a1', 0.55);
+    this.say('กำลังล้างมือ… อยู่ใกล้อ่างไว้', '#0369a1', 0.55);
   }
 
   runWater(time, delta) {
-    if (!this.water) return sound.loop('water', 0);
+    // A tap left on in the other room is turned off
+    for (const sink of Object.values(this.sinks)) if (sink !== this.sink) this.toggleWater(false, sink);
+    const { sink } = this;
+    if (!sink.water) return sound.loop('water', 0);
     const p = this.app._playerWorldPos;
-    const away = Math.hypot(p.x - this.sinkAt.x, p.z - this.sinkAt.z);
+    const away = Math.hypot(p.x - sink.at.x, p.z - sink.at.z);
     sound.loop('water', Math.max(0, 1 - away / 8));
-    this.stream.scale.x = this.stream.scale.z = 1 + Math.sin(time * 31) * 0.09;
-    this.pool.scale.setScalar(1 + Math.sin(time * 9) * 0.05);
+    sink.stream.scale.x = sink.stream.scale.z = 1 + Math.sin(time * 31) * 0.09;
+    sink.pool.scale.setScalar(1 + Math.sin(time * 9) * 0.05);
     if (this.washing) {
       if (away > 1.7) {
         this.washing = 0;
-        return fx.label(this.sinkAt.clone().setY(1.05), 'ยังล้างไม่เสร็จ', '#b45309', 0.5);
+        return this.say('ยังล้างไม่เสร็จ', '#b45309');
       }
       this.washing += delta;
       this.bubble += delta;
       if (this.bubble > 0.07) {
         this.bubble = 0;
-        const at = this.sinkAt.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.1, 0.045, (Math.random() - 0.5) * 0.16));
+        const at = sink.at.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.1, 0.045, (Math.random() - 0.5) * 0.16));
         flames.puff(at, new THREE.Vector3(0, 0.05, 0), { color: 0xffffff, alpha: 0.85, size: 0.025, grow: 0.02, life: 0.9, drag: 1 });
         if (Math.random() < 0.3) sound.playBubble();
       }
@@ -388,19 +482,27 @@ export class Wellness {
       return;
     }
     // Nobody leaves a tap running
-    this.dry += delta;
-    if (this.dry > (away > 3 ? 2 : 20)) this.toggleWater(false);
+    sink.dry += delta;
+    if (sink.dry > (away > 3 ? 2 : 20)) this.toggleWater(false);
   }
 
   washed() {
     this.washing = 0;
-    this.dry = 14;
+    this.soap = 0;
+    this.wet = true;
+    this.sink.dry = 14;
     this.clean = true;
     this.after = null;
     this.session = null;
     if (this.target === 'sink') this.hideCard();
     sound.playAtpSparkle();
-    fx.label(this.sinkAt.clone().setY(1.05), ':check: มือสะอาดแล้ว', '#0f7b6c', 0.6);
+    this.say(':check: มือสะอาดแล้ว · ดึงกระดาษมาเช็ดให้แห้ง', '#0f7b6c', 0.6);
+  }
+
+  /** The hands have been wiped with a paper towel. */
+  dried() {
+    this.front(this.wet ? ':check: มือแห้งแล้ว · ทิ้งกระดาษลงถังขยะ' : 'เช็ดมือแล้ว · ทิ้งกระดาษลงถังขยะ');
+    this.wet = false;
   }
 
   /* ---------------- illness ---------------- */
@@ -470,10 +572,8 @@ export class Wellness {
 
   update(time, delta) {
     this.suffer(time, delta);
-    if (this.app.activeRoom === 'classroom') {
-      this.follow(delta);
-      this.runWater(time, delta);
-    } else sound.loop('water', 0);
+    if (this.app.activeRoom === 'classroom') this.follow(delta);
+    this.runWater(time, delta);
     if (this.cardLeft > 0) {
       this.cardLeft -= delta;
       if (this.cardLeft <= 0) this.hideCard();

@@ -288,6 +288,26 @@ class SoundEngine {
     });
   }
 
+  /** A sheet torn off the roll. */
+  playTear() {
+    this.ensureContext();
+    if (!this.ctx || this.isMuted) return;
+    const now = this.ctx.currentTime;
+    const { sampleRate } = this.ctx;
+    const buffer = this.ctx.createBuffer(1, sampleRate * 0.2, sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (0.5 + 0.5 * Math.sin(i / 90)) * (1 - i / data.length);
+    const source = this.ctx.createBufferSource();
+    source.buffer = buffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.value = 2200;
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0.12;
+    source.connect(filter).connect(gain).connect(this.ctx.destination);
+    source.start(now);
+  }
+
   playStir() {
     this.ensureContext();
     if (!this.ctx || this.isMuted) return;

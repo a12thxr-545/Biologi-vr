@@ -1,3 +1,4 @@
+import { signBoard } from './models/signs.js';
 import * as THREE from 'three';
 import { compact } from './models/compact.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -70,48 +71,6 @@ function cyl(rTop, rBot, h, mat, x = 0, y = 0, z = 0, seg = 20) {
   return mesh;
 }
 
-function makeLabelTexture(lines, opts = {}) {
-  const {
-    width = 512,
-    height = 200,
-    bg = '#0f172a',
-    accent = '#38bdf8',
-    fg = '#e8eef5'
-  } = opts;
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, width, height);
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = 8;
-  ctx.strokeRect(4, 4, width - 8, height - 8);
-
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  lines.forEach((line, i) => {
-    ctx.fillStyle = i === 0 ? accent : fg;
-    ctx.font = i === 0 ? `bold ${Math.round(height * 0.26)}px sans-serif` : `${Math.round(height * 0.17)}px sans-serif`;
-    ctx.fillText(line, width / 2, height * (i === 0 ? 0.36 : 0.62 + (i - 1) * 0.24), width - 40);
-  });
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  return tex;
-}
-
-function wallSign(lines, w, h, opts) {
-  const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(w, h),
-    new THREE.MeshBasicMaterial({ map: makeLabelTexture(lines, opts), transparent: false })
-  );
-  mesh.userData.noShadow = true;
-  return mesh;
-}
-
 /** Ducted fume hood against the right-hand wall. */
 export function createFumeHood() {
   const g = new THREE.Group();
@@ -164,8 +123,8 @@ export function createFumeHood() {
   led.userData.noShadow = true;
   g.add(led);
 
-  const sign = wallSign(['FUME HOOD', 'ตู้ดูดควัน'], 0.62, 0.24);
-  sign.position.set(0, 1.0, 0.87);
+  const sign = signBoard(1.0, 0.22, { title: 'ตู้ดูดควัน', sub: 'Fume Hood', icon: 'wind', tone: 'amber' });
+  sign.position.set(0, 2.225, 0.868);
   g.add(sign);
 
   addContactShadow(g, 2.2, 1.2, 0.012, 0.4);
@@ -203,10 +162,8 @@ export function createSafetyStation() {
   g.add(cyl(0.5, 0.5, 0.02, MAT.darkSteel, 0, 0.012, 0.28, 24));
 
   // Sign
-  const sign = wallSign(['SAFETY STATION', 'ฝักบัว & ล้างตา ฉุกเฉิน'], 0.9, 0.34, {
-    accent: '#22c55e'
-  });
-  sign.position.set(0, 2.2, 0.03);
+  const sign = signBoard(1.0, 0.27, { title: 'ฝักบัวและที่ล้างตาฉุกเฉิน', sub: 'Emergency Shower & Eyewash', icon: 'eye', tone: 'green', solid: true, screws: true });
+  sign.position.set(-0.05, 2.2, -0.2);
   g.add(sign);
 
   addContactShadow(g, 2.4, 1.5, 0.014, 0.34);
@@ -232,50 +189,14 @@ export function createFireExtinguisher() {
   const band = cyl(0.097, 0.097, 0.11, MAT.white, 0, 0.06, -0.06, 28);
   g.add(band);
 
-  const sign = wallSign(['FE', 'ถังดับเพลิง'], 0.2, 0.3, { accent: '#ef4444', height: 240 });
-  sign.position.set(0, 0.62, -0.02);
+  const sign = signBoard(0.24, 0.32, { title: 'ถังดับเพลิง', sub: 'Fire Extinguisher', icon: 'extinguisher', tone: 'red', solid: true });
+  sign.position.set(0, 0.66, -0.165);
   // The sign and bracket stay on the wall when the cylinder is taken down
   const body = new THREE.Group();
   [...g.children].slice(1).forEach(part => body.add(part));
   g.add(body, sign);
   body.rotation.y = 0;
   loose(fuse(body), 'ถังดับเพลิง', 'เล็งที่ฐานไฟแล้วส่ายไปมา', { use: 'spray', nozzle: [-0.09, -0.12, 0.06] });
-  return g;
-}
-
-/** Three-stream waste segregation bins. */
-export function createWasteBins() {
-  const g = new THREE.Group();
-  g.position.set(-5.9, 0, 7.0);
-
-  const bins = [
-    { color: 0xb91c1c, label: 'BIOHAZARD', th: 'ขยะติดเชื้อ' },
-    { color: 0xca8a04, label: 'SHARPS', th: 'ของมีคม' },
-    { color: 0x334155, label: 'GENERAL', th: 'ขยะทั่วไป' }
-  ];
-
-  bins.forEach((bin, i) => {
-    const x = 0;
-    const one = new THREE.Group();
-    one.position.x = (i - 1) * 0.52;
-    g.add(one);
-    const mat = new THREE.MeshStandardMaterial({ color: bin.color, roughness: 0.6, metalness: 0.05 });
-    put(one, lathe([[0.0001, 0.012], [0.175, 0.012], [0.19, 0.04], [0.218, 0.62], [0.232, 0.635], [0.232, 0.655]], 32), mat, x, 0, 0);
-    put(one, lathe([[0.238, 0.65], [0.238, 0.675], [0.19, 0.715], [0.07, 0.74], [0.0001, 0.742]], 32), MAT.darkSteel, x, 0, 0);
-    put(one, rbox(0.12, 0.014, 0.05, 0.006), chrome(), x, 0.745, 0);
-    put(one, rbox(0.14, 0.035, 0.07, 0.012), rubber(), x, 0.03, -0.2);
-
-    const label = wallSign([bin.label, bin.th], 0.34, 0.2, {
-      accent: '#' + bin.color.toString(16).padStart(6, '0'),
-      height: 220
-    });
-    label.position.set(x, 0.4, -0.222);
-    label.rotation.y = Math.PI; // face into the room
-    one.add(label);
-    addContactShadow(one, 0.62, 0.62, 0.012, 0.36);
-    fuse(one);
-  });
-
   return g;
 }
 
@@ -304,8 +225,8 @@ export function createReagentShelf() {
     });
   });
 
-  const sign = wallSign(['REAGENTS', 'ชั้นเก็บสารเคมี'], 0.5, 0.18, { height: 180 });
-  sign.position.set(0, 1.05, 0.02);
+  const sign = signBoard(0.86, 0.2, { title: 'ชั้นเก็บสารเคมี', sub: 'Reagents', icon: 'flask', tone: 'teal', screws: true });
+  sign.position.set(0, 0.98, 0.283);
   sign.rotation.y = Math.PI; // face into the room
   g.add(sign);
   return g;
@@ -363,7 +284,7 @@ export function createWindowBlinds() {
 /** Adds all lab dressing to the room group. */
 export function buildLabProps(group) {
   // Each prop is static, so merge it by material
-  [createFumeHood, createSafetyStation, createFireExtinguisher, createWasteBins, createReagentShelf, createWindowBlinds]
+  [createFumeHood, createSafetyStation, createFireExtinguisher, createReagentShelf, createWindowBlinds]
     .forEach(create => {
       const prop = create();
       const name = prop.userData.name;

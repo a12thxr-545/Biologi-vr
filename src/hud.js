@@ -17,8 +17,12 @@ const STATIONS = [
   { id: 'heart', key: 'heartStation', icon: 'heart', tab: 'ผ่าหัวใจ' },
   { id: 'dna', key: 'dnaStation', icon: 'dna', tab: 'สกัด DNA' },
   { id: 'lungs', key: 'lungStation', icon: 'lungs', tab: 'ปอดหมู' },
-  { id: 'frog', key: 'frogStation', icon: 'frog', tab: 'ผ่ากบ' }
+  { id: 'frog', key: 'frogStation', icon: 'frog', tab: 'ผ่ากบ' },
+  { id: 'gel', key: 'gelStation', room: 'lab', icon: 'search', tab: 'คดี DNA' },
+  { id: 'enzyme', key: 'enzymeStation', room: 'lab', icon: 'chart', tab: 'เอนไซม์' }
 ];
+
+const roomOf = s => s.room || 'classroom';
 
 export class MissionHUD {
   constructor(app) {
@@ -101,7 +105,6 @@ export class MissionHUD {
   /** Dock click: show that experiment's panel without moving the view. */
   choose(id) {
     if (this.open && this.selected === id) return this.setOpen(false);
-    if (this.app.activeRoom === 'lab') this.app.switchRoom('classroom');
     this.selected = id;
     this.setOpen(true);
   }
@@ -152,13 +155,11 @@ export class MissionHUD {
     const p = this.app.playerPosition;
     let near = null;
     let best = 1.7;
-    if (this.app.activeRoom === 'classroom') {
-      STATIONS.forEach(s => {
-        const b = this.app[s.key].basePosition;
-        const d = Math.hypot(p.x - b.x, p.z - b.z);
-        if (d < best) [near, best] = [s.id, d];
-      });
-    }
+    STATIONS.filter(s => roomOf(s) === this.app.activeRoom).forEach(s => {
+      const b = this.app[s.key].basePosition;
+      const d = Math.hypot(p.x - b.x, p.z - b.z);
+      if (d < best) [near, best] = [s.id, d];
+    });
     if (near !== this.nearby) {
       this.nearby = near;
       if (near) this.selected = near;
@@ -170,7 +171,13 @@ export class MissionHUD {
 
   render() {
     this.actions = [];
-    const tabs = STATIONS.map(s => `<button class="tab${this.open && s.id === this.selected ? ' active' : ''}${this.app[s.key].isPlaced ? '' : ' todo'}" data-tab="${s.id}"><b>${icon(s.icon)}</b>${s.tab}</button>`).join('');
+    const { activeRoom } = this.app;
+    // Changing rooms closes the other room's panel
+    if (this.open && roomOf(STATIONS.find(s => s.id === this.selected)) !== activeRoom) {
+      this.open = false;
+      this.root.classList.add('closed');
+    }
+    const tabs = STATIONS.filter(s => roomOf(s) === activeRoom).map(s => `<button class="tab${this.open && s.id === this.selected ? ' active' : ''}${this.app[s.key].isPlaced ? '' : ' todo'}" data-tab="${s.id}"><b>${icon(s.icon)}</b>${s.tab}</button>`).join('');
     let body = '';
     if (this.open) {
       const info = STATIONS.find(s => s.id === this.selected);
@@ -232,14 +239,25 @@ export class MissionHUD {
     return this.bench(st);
   }
 
+  gel(st) {
+    return this.bench(st);
+  }
+
+  enzyme(st) {
+    return this.bench(st);
+  }
+
   /** Panel shared by the step-by-step bench experiments. */
   bench(st) {
     const again = this.button('เริ่มใหม่', () => { this.app.handsOn?.putBack(); st.reset(); });
     if (!st.done) {
+      // The same keys as on the bench console
+      const keys = (st.controls?.() || []).map((k, i) => this.button(k.label, () => st.press(i), { primary: k.on, disabled: k.off })).join('');
       return `<h3>${st.title}</h3>
         <div class="progress"><i style="width:${Math.round(st.progress * 100)}%"></i></div>
         <p><b>ขั้นที่ ${st.step + 1}/${st.steps.length - 1}: ${st.steps[st.step].title}</b></p>
         <div class="note">${st.steps[st.step].help}</div>
+        ${keys && `<div class="row" style="margin-top:10px">${keys}</div>`}
         <div class="row" style="margin-top:10px">${again}</div>
         <p style="margin-top:8px">คลิกซ้ำเร็ว ๆ เพื่อวางเครื่องมือ · Esc หรือคลิกขวาเพื่อเก็บเข้าที่</p>`;
     }
@@ -270,7 +288,7 @@ export class MissionHUD {
       <h4>สภาพปอด</h4><div class="row">${Object.entries(LUNG_CONDITIONS).map(([id, c]) => this.button(c.label, () => st.setCondition(id), { on: st.condition === id })).join('')}</div>
       <div class="note">${LUNG_CONDITIONS[st.condition].note}</div>
       <h4>ปริมาตรลมสูงสุด (mL, ค่าจำลอง)</h4>${bars}
-      <h4>สำรวจต่อ</h4><div class="row">${this.button('ดูหลอดลมและถุงลม', () => st.toggleAirways(), { on: st.airways })}</div>
+      <h4>สำรวจต่อ</h4><div class="row">${this.button('ดูหลอดลมและถุงลม', () => st.toggleAirways(), { on: st.airways })}${this.button(':lungs: หยิบปอดคืน', () => this.app.takeLungsBack())}</div>
       <div class="note">ลากชิ้นปอดและชิ้นตับจากจานไปหย่อนในบีกเกอร์ แล้วสังเกตว่าชิ้นไหนลอย</div>`;
   }
 

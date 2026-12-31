@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bindRoomLight } from '../roomLight.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mat, put, rbox, cylinder, labelPlane } from './kit.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -298,6 +299,7 @@ export class TeacherModel {
     cloth.vertexColors = true;
     // The lining sits in the shade
     cloth.onBeforeCompile = shader => {
+      bindRoomLight(shader);
       shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  if (!gl_FrontFacing) diffuseColor.rgb *= 0.38;');
     };
     const coat = tailorCoat(shirt);

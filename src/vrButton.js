@@ -9,11 +9,11 @@ export class VRButton {
         session.addEventListener('end', onSessionEnded);
         await renderer.xr.setSession(session);
 
-        // Optimize framerate for Oculus Rift / PCVR (prefer 90Hz or 80Hz for Rift/Rift S)
+        // A steady 72 Hz feels smoother than 90 Hz with missed frames. PC headsets without 72 keep 90 or 80.
         try {
           if (session.supportedFrameRates && session.updateTargetFrameRate) {
             const rates = Array.from(session.supportedFrameRates).sort((a, b) => b - a);
-            const targetRate = rates.find(r => r === 90 || r === 80) || rates.find(r => r <= 90) || rates[0];
+            const targetRate = rates.find(r => r === 72) || rates.find(r => r === 90 || r === 80) || rates.find(r => r <= 90) || rates[0];
             if (targetRate) {
               await session.updateTargetFrameRate(targetRate);
             }

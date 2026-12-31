@@ -3,7 +3,9 @@ import { compact } from './compact.js';
 import {
   mat, chrome, steel, darkSteel, rubber, brass, put, rbox, cylinder, sphere, lathe, tube, bone, merged, glassMat
 } from './kit.js';
-import { specimenJar, JARS } from './vessels.js';
+import { specimenJar } from './vessels.js';
+import { SPECIMENS } from './specimens.js';
+import { insectCase } from './insectCase.js';
 import { fuse, loose } from './props.js';
 
 /** Height-adjustable stool with a padded seat and five-star caster base. */
@@ -82,14 +84,15 @@ export function labBench(width, depth, height, topMaterial) {
 }
 
 /** Gooseneck laboratory faucet with a small sink insert. Base at y = 0. */
-export function faucet() {
+export function faucet({ lever: fixed = true, insert = true } = {}) {
   const g = new THREE.Group();
-  put(g, rbox(0.2, 0.008, 0.15, 0.003), steel(), 0, 0.004, 0.11);
-  put(g, rbox(0.16, 0.004, 0.11, 0.002), darkSteel(), 0, 0.01, 0.11);
+  if (insert) {
+    put(g, rbox(0.2, 0.008, 0.15, 0.003), steel(), 0, 0.004, 0.11);
+    put(g, rbox(0.16, 0.004, 0.11, 0.002), darkSteel(), 0, 0.01, 0.11);
+  }
   put(g, cylinder(0.022, 0.028, 0.04, 18), chrome(), 0, 0.02, 0);
   put(g, tube([[0, 0.03, 0], [0, 0.2, 0], [0, 0.26, 0.03], [0, 0.25, 0.09], [0, 0.19, 0.11]], 0.01), chrome());
-  const lever = put(g, rbox(0.07, 0.012, 0.018, 0.005), mat(0x1d4ed8, 0.35, 0.4), 0.04, 0.055, 0);
-  lever.rotation.z = 0.25;
+  if (fixed) put(g, rbox(0.07, 0.012, 0.018, 0.005), mat(0x1d4ed8, 0.35, 0.4), 0.04, 0.055, 0).rotation.z = 0.25;
   return compact(g);
 }
 
@@ -173,32 +176,47 @@ export function skeleton() {
   return compact(g);
 }
 
-/** Open specimen shelving with jars. Faces +Z. */
+// What stands on each shelf, by its place in SPECIMENS
+const SHELVES = [[0, 6, 4, 2], [3, 1, 0, 5], [7, 2, 0, 1]];
+
+/** Specimen cabinet with jars and mounted collections. Faces +Z. */
 export function specimenCabinet() {
   const g = new THREE.Group();
   const wood = mat(0x6d4c33, 0.55);
   put(g, rbox(2.4, 2.6, 0.04, 0.008), mat(0x4b3423, 0.65), 0, 0, -0.26);
+  // Slate blue lining: pale squid and dark centipede both stand out against it
+  put(g, rbox(2.33, 2.36, 0.008, 0.002), mat(0x58707c, 0.9), 0, 0.13, -0.237);
   [-1.2, 1.2].forEach(x => put(g, rbox(0.06, 2.66, 0.5, 0.012), wood, x, 0, -0.01));
   put(g, rbox(2.52, 0.07, 0.54, 0.016), wood, 0, 1.33, 0);
+  put(g, rbox(2.6, 0.03, 0.58, 0.012), wood, 0, 1.38, 0.005); // cornice
   [-0.95, -0.25, 0.45].forEach((y, row) => {
     put(g, rbox(2.36, 0.035, 0.47, 0.008), wood, 0, y, 0);
-    [-0.75, -0.25, 0.25, 0.75].forEach((x, i) => {
-      const jar = fuse(specimenJar([0xbfe3c8, 0xf3dca0, 0xbfe0ea][(row + i) % 3], row + i));
-      const [name, , fact] = JARS[(row + i) % 3];
-      loose(jar, `โหลดอง${name}`, fact, { glass: true });
-      jar.position.set(x, y + 0.018, 0.02);
+    put(g, rbox(2.3, 0.006, 0.006, 0.002), brass(), 0, y, 0.236);
+    SHELVES[row].forEach((kind, i) => {
+      const info = SPECIMENS[kind];
+      const jar = fuse(specimenJar(info, row * 1.7 + i));
+      loose(jar, `โหลดอง${info.th}`, info.fact, { glass: true });
+      jar.scale.setScalar(1.2);
+      jar.position.set(-0.75 + i * 0.5, y + 0.018, 0.02);
       g.add(jar);
     });
+    const frame = insectCase(row);
+    frame.position.set(0, y + (row === 2 ? 0.62 : 0.535), -0.228);
+    g.add(frame);
   });
   // Closed base cupboard
   put(g, rbox(2.36, 0.5, 0.48, 0.012), wood, 0, -1.34, 0);
   [-0.59, 0.59].forEach(x => {
     put(g, rbox(1.12, 0.42, 0.02, 0.008), mat(0x7d5a3e, 0.5), x, -1.34, 0.245);
-    put(g, rbox(0.14, 0.018, 0.022, 0.006), brass(), x * 0.2, -1.3, 0.265);
+    put(g, rbox(0.94, 0.27, 0.012, 0.005), wood, x, -1.34, 0.252);
+    put(g, rbox(0.14, 0.018, 0.022, 0.006), brass(), x * 0.2, -1.165, 0.265);
   });
-  // Sliding glass front
-  const pane = put(g, new THREE.PlaneGeometry(2.34, 2.2), glassMat(0xffffff, 0.07), 0, 0.2, 0.25);
-  pane.castShadow = false;
+  // Sliding glass front: two panes in a brass track
+  [-0.58, 0.58].forEach((x, i) => {
+    const pane = put(g, new THREE.PlaneGeometry(1.18, 2.2), glassMat(0xffffff, 0.04), x, 0.2, 0.243 + i * 0.006);
+    pane.castShadow = false;
+  });
+  [-0.9, 1.29].forEach(y => put(g, rbox(2.34, 0.014, 0.022, 0.003), brass(), 0, y, 0.247));
   return compact(g);
 }
 

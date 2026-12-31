@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { bindRoomLight } from '../roomLight.js';
 
 /**
  * Shared procedural model kit. Every 3D object in the app is assembled from
@@ -43,13 +44,19 @@ export function glassMat(color = 0xdff3f6, opacity = 0.24) {
   });
   // Real glass is clearest face-on and reflective at the edges (Fresnel)
   material.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+    bindRoomLight(shader);
+    glassRim(shader);
+  };
+  material.userData.glass = true;
+  return material;
+}
+
+export function glassRim(shader) {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
       float rim = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 2.5);
       diffuseColor.a = clamp(diffuseColor.a + rim * 0.55, 0.0, 1.0);
       outgoingLight += vec3(rim * 0.35);
       #include <opaque_fragment>`);
-  };
-  return material;
 }
 
 export function liquidMat(color, opacity = 0.6) {
@@ -171,7 +178,7 @@ export function labelPlane(lines, w, h, { bg = '#f8fafc', fg = '#0f172a', accent
     const size = (ch / (lines.length + 0.6)) * 0.82;
     lines.forEach((line, i) => {
       ctx.fillStyle = i === 0 && lines.length > 1 ? accent : fg;
-      ctx.font = `bold ${Math.round(size * (i === 0 ? 1 : 0.75))}px sans-serif`;
+      ctx.font = `bold ${Math.round(size * (i === 0 ? 1 : 0.75))}px 'IBM Plex Sans Thai', 'Noto Sans Thai', 'Sukhumvit Set', Thonburi, sans-serif`;
       ctx.fillText(line, cw / 2, (ch * (i + 0.8)) / (lines.length + 0.6), cw * 0.9);
     });
   });

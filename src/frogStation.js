@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { sound } from './audio.js';
 import { fx } from './effects.js';
 import { panelBase, text, card } from './panelKit.js';
-import { mat, ownMat, chrome, steel, put, rbox, cylinder, sphere, lathe, tube, limbGeo } from './models/kit.js';
+import { mat, chrome, steel, put, rbox, cylinder, sphere, tube } from './models/kit.js';
+import { headOnBack, limbsOnBack, bellySkin, frogMaterials, skinColour } from './models/frog.js';
+import { tissue } from './models/tissue.js';
 import { stationTray, stationScreen } from './models/station.js';
 
 /**
@@ -62,7 +64,7 @@ function flap(parent, side, scale, material) {
   geo.translate(-side * RX * scale, 0, 0);
   const hinge = new THREE.Group();
   hinge.position.set(side * RX * scale, 0.04, 0);
-  put(hinge, geo, material);
+  put(hinge, geo, typeof material === 'function' ? material(geo, side * RX * scale) : material);
   parent.add(hinge);
   return hinge;
 }
@@ -125,86 +127,30 @@ export class FrogStation {
   }
 
   buildBody() {
-    const back = ownMat(0x5d7a32, 0.45);
-    const belly = ownMat(0xd9d2a6, 0.42);
-    const toe = mat(0xb9b47e, 0.45);
     const body = new THREE.Group();
     this.frog.add(body);
 
     // Back half and the open cavity lining
     const under = new THREE.SphereGeometry(1, 40, 18, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
     under.scale(RX, RY * 0.65, RZ);
-    put(body, under, back, 0, 0.04, 0);
-    const lining = put(body, new THREE.CircleGeometry(1, 48), mat(0x9c4a4c, 0.55), 0, 0.0405, 0);
+    const at = under.attributes.position;
+    const paint = new Float32Array(at.count * 3);
+    for (let i = 0; i < at.count; i++) skinColour(at.getX(i) / 2.4, at.getY(i) / 2.4, at.getZ(i) / 2.4, 0.15 - at.getY(i) * 18).toArray(paint, i * 3);
+    under.setAttribute('color', new THREE.BufferAttribute(paint, 3));
+    put(body, under, frogMaterials().skin, 0, 0.04, 0);
+    const lining = put(body, new THREE.CircleGeometry(1, 48), tissue('lining', { roughness: 0.4, clearcoat: 0.7 }), 0, 0.0405, 0);
     lining.rotation.x = -Math.PI / 2;
     lining.scale.set(RX * 0.96, RZ * 0.97, 1);
 
-    this.muscleFlaps = [-1, 1].map(s => flap(body, s, 0.955, mat(0xc9686a, 0.5)));
-    this.skinFlaps = [-1, 1].map(s => flap(body, s, 1.0, belly));
+    this.muscleFlaps = [-1, 1].map(s => flap(body, s, 0.955, tissue('muscle', { roughness: 0.42, clearcoat: 0.55, side: THREE.DoubleSide })));
+    this.skinFlaps = [-1, 1].map(s => flap(body, s, 1.0, bellySkin));
     this.muscleFlaps.forEach(f => this.addClick(f, { isFrogMuscle: true, name: 'กล้ามเนื้อหน้าท้อง (กดค้างแล้วดึง)' }));
     this.skinFlaps.forEach(f => this.addClick(f, { isFrogSkin: true, name: 'ผิวหนังกบ (กดค้างแล้วดึง)' }));
 
-    // Spots on the flanks
-    const spots = mat(0x33461f, 0.5);
-    for (let i = 0; i < 22; i++) {
-      const a = (i % 11) / 11 * 2.4 - 1.2;
-      const s = i < 11 ? -1 : 1;
-      put(body, sphere(0.006 + (i % 3) * 0.002, 8, 6), spots, s * RX * 0.985 * Math.cos(a * 0.6), 0.034, a * RZ * 0.72).scale.y = 0.35;
-    }
-
-    // Head: broad and flat with bulging eyes, pale throat upward
-    const head = new THREE.Group();
-    head.position.set(0, 0.038, -RZ - 0.035);
-    const skull = put(head, sphere(0.085, 32, 20), back);
-    skull.scale.set(1, 0.42, 0.92);
-    const throat = put(head, sphere(0.078, 32, 16), belly, 0, 0.008, 0.006);
-    throat.scale.set(0.98, 0.42, 0.9);
-    put(head, tube([[-0.066, 0.02, -0.025], [-0.035, 0.033, -0.055], [0, 0.036, -0.063], [0.035, 0.033, -0.055], [0.066, 0.02, -0.025]], 0.0022, 32, 6), mat(0x6f7440, 0.5));
-    [-1, 1].forEach(s => {
-      put(head, sphere(0.027, 20, 16), back, s * 0.068, 0.012, -0.018);
-      put(head, sphere(0.019, 18, 14), mat(0xc9a02c, 0.2), s * 0.081, 0.022, -0.02);
-      put(head, sphere(0.009, 10, 8), mat(0x0b0b0b, 0.15), s * 0.096, 0.028, -0.021);
-      put(head, sphere(0.004, 8, 6), mat(0x1c2a12, 0.4), s * 0.018, 0.03, -0.068);
-    });
-    body.add(head);
-
-    // Limbs as chains of tapered segments ending in webbed feet
-    const limb = (points, radii, toes, spread, length) => {
-      for (let i = 0; i < points.length - 1; i++) {
-        const a = new THREE.Vector3(...points[i]);
-        const b = new THREE.Vector3(...points[i + 1]);
-        const seg = put(body, limbGeo(radii[i], radii[i + 1], a.distanceTo(b)), i === 0 ? belly : toe);
-        seg.position.copy(a);
-        seg.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), b.clone().sub(a).normalize());
-      }
-      const end = new THREE.Vector3(...points.at(-1));
-      const prev = new THREE.Vector3(...points.at(-2));
-      const heading = Math.atan2(end.x - prev.x, end.z - prev.z);
-      const tips = [];
-      for (let t = 0; t < toes; t++) {
-        const a = heading + (t - (toes - 1) / 2) * spread;
-        const len = length * (1 - Math.abs(t - toes * 0.55) * 0.13);
-        const tip = [end.x + Math.sin(a) * len, 0.008, end.z + Math.cos(a) * len];
-        tips.push(tip);
-        put(body, tube([points.at(-1), [(end.x + tip[0]) / 2, 0.016, (end.z + tip[2]) / 2], tip], 0.0052, 8, 6), toe);
-        put(body, sphere(0.0062, 8, 6), toe, ...tip);
-      }
-      const web = [];
-      for (let t = 0; t < tips.length - 1; t++) {
-        const mid = p => [end.x + (p[0] - end.x) * 0.75, 0.01, end.z + (p[2] - end.z) * 0.75];
-        web.push(end.x, 0.012, end.z, ...mid(tips[t]), ...mid(tips[t + 1]));
-      }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(web, 3));
-      geo.computeVertexNormals();
-      const webMat = ownMat(0xa9a870, 0.5);
-      webMat.side = THREE.DoubleSide;
-      put(body, geo, webMat);
-    };
+    body.add(headOnBack());
+    put(body, limbsOnBack(), frogMaterials().skin);
     this.pins = [];
     [-1, 1].forEach(s => {
-      limb([[s * 0.075, 0.035, -0.11], [s * 0.155, 0.022, -0.085], [s * 0.2, 0.016, -0.155]], [0.024, 0.016, 0.01], 4, 0.45, 0.045);
-      limb([[s * 0.065, 0.032, 0.13], [s * 0.2, 0.028, 0.085], [s * 0.155, 0.018, 0.235], [s * 0.215, 0.012, 0.275]], [0.038, 0.025, 0.014, 0.01], 5, 0.3, 0.075);
       [[s * 0.176, -0.12], [s * 0.168, 0.215]].forEach(([x, z]) => {
         const pin = new THREE.Group();
         put(pin, cylinder(0.0022, 0.0022, 0.075, 8), chrome(), 0, 0.035, 0);
@@ -230,7 +176,7 @@ export class FrogStation {
     this.organs = {};
     const make = (id, at, build) => {
       const info = ORGANS[id];
-      const material = new THREE.MeshPhysicalMaterial({ color: info.color, roughness: 0.32, clearcoat: 0.7, clearcoatRoughness: 0.3 });
+      const material = tissue('organ', { color: info.color, roughness: 0.34, clearcoat: 0.85, clearcoatRoughness: 0.2 });
       if (id === 'bladder') Object.assign(material, { transparent: true, opacity: 0.6, depthWrite: false });
       const g = new THREE.Group();
       g.position.set(...at);

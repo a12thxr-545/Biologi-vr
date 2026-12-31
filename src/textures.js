@@ -18,7 +18,7 @@ function texture(size, repeat, draw, colorSpace = THREE.SRGBColorSpace) {
   return tex;
 }
 
-function noise(ctx, size, base, spread, count, dot) {
+export function noise(ctx, size, base, spread, count, dot) {
   ctx.fillStyle = `rgb(${base},${base},${base})`;
   ctx.fillRect(0, 0, size, size);
   for (let i = 0; i < count; i++) {
@@ -31,11 +31,13 @@ function noise(ctx, size, base, spread, count, dot) {
 function wood(ctx, size) {
   ctx.fillStyle = '#eee4d8';
   ctx.fillRect(0, 0, size, size);
-  for (let i = 0; i < 90; i++) {
+  // Broad growth bands, then rings, then a mass of hair-fine pores
+  for (let i = 0; i < 620; i++) {
+    const kind = i < 26 ? 0 : i < 150 ? 1 : 2;
     const y = Math.random() * size;
-    const wave = 2 + Math.random() * 7;
-    ctx.strokeStyle = `rgba(96, 56, 28, ${0.08 + Math.random() * 0.22})`;
-    ctx.lineWidth = 0.6 + Math.random() * 2.6;
+    const wave = kind === 2 ? 1 + Math.random() * 2 : 3 + Math.random() * 8;
+    ctx.strokeStyle = `rgba(96, 56, 28, ${[0.05, 0.1, 0.13][kind] * (0.5 + Math.random())})`;
+    ctx.lineWidth = [12 + Math.random() * 26, 0.8 + Math.random() * 1.6, 0.5][kind];
     ctx.beginPath();
     for (let x = 0; x <= size; x += 16) {
       const py = y + Math.sin((x / size) * Math.PI * 2 + i) * wave;
@@ -59,9 +61,9 @@ export function terrazzo() {
       ctx.clip();
       ctx.fillStyle = `rgb(${tone},${tone - 3},${tone - 11})`;
       ctx.fillRect(tx * tile, ty * tile, tile, tile);
-      for (let i = 0; i < 620; i++) {
-        const r = 0.8 + Math.random() ** 3 * 5;
-        ctx.globalAlpha = 0.35 + Math.random() * 0.4;
+      for (let i = 0; i < 2600; i++) {
+        const r = 0.5 + Math.random() ** 4 * 3.4;
+        ctx.globalAlpha = 0.25 + Math.random() * 0.4;
         ctx.fillStyle = chips[Math.floor(Math.random() * chips.length)];
         ctx.beginPath();
         ctx.ellipse(tx * tile + Math.random() * tile, ty * tile + Math.random() * tile, r, r * (0.5 + Math.random() * 0.5), Math.random() * 3, 0, Math.PI * 2);
@@ -88,13 +90,13 @@ export function paintedWall() {
     ctx.fillStyle = '#f1ece0';
     ctx.fillRect(0, 0, size, size);
     const band = size * (1 - 0.95 / 3.8);
-    ctx.fillStyle = '#a9bfae';
+    ctx.fillStyle = '#b3c4b4';
     ctx.fillRect(0, band, size, size - band);
     ctx.fillStyle = '#6f8d7b';
     ctx.fillRect(0, band - 7, size, 7);
     // Roller marks and scuffs
     for (let i = 0; i < 5000; i++) {
-      ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(60,60,40,0.03)';
+      ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.03)' : 'rgba(60,60,40,0.012)';
       ctx.fillRect(Math.random() * size, Math.random() * size, 1.5, 6 + Math.random() * 22);
     }
     for (let i = 0; i < 40; i++) {
@@ -150,7 +152,7 @@ export function floorShade(span, footprints, depth = span) {
  * @param relief how steep the bumps are
  * @param shine  [roughness of the lowest points, of the highest], times the material's own roughness
  */
-function surface(size, repeat, draw, relief, [low, high]) {
+export function surface(size, repeat, draw, relief, [low, high]) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -197,7 +199,7 @@ function dress(material, { normalMap, roughnessMap }, strength = 1) {
 }
 
 /** Large soft patches, as left by mopping, wiping and wear. */
-function smears(ctx, size, count, alpha) {
+export function smears(ctx, size, count, alpha) {
   for (let i = 0; i < count; i++) {
     const r = size * (0.06 + Math.random() * 0.16);
     const x = Math.random() * size, y = Math.random() * size;
@@ -296,7 +298,7 @@ export function enrichMaterials(root) {
       if (isWood) {
         m.map = grain;
         m.roughness = 0.45;
-        dress(m, planks, 0.5);
+        dress(m, planks, 0.22);
       } else if (!metal && hsl.l < 0.2 && m.roughness < 0.5) {
         m.map = speckle; // epoxy worktops
         dress(m, epoxy, 0.5);

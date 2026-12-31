@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { VrBatch } from './vrBatch.js';
 import { icon, setLabel } from './icons.js';
 import { VRButton } from './vrButton.js';
 
@@ -11,6 +12,8 @@ import { addStationButtons } from './vrStationButtons.js';
 import { BurnStation } from './burnStation.js';
 import { HeartStation } from './heartStation.js';
 import { DnaStation } from './dnaStation.js';
+import { GelStation } from './gelStation.js';
+import { EnzymeStation } from './enzymeStation.js';
 import { LungStation, LUNG_CONDITIONS } from './lungStation.js';
 import { FrogStation } from './frogStation.js';
 import { HandsOn } from './handsOn.js';
@@ -29,12 +32,20 @@ import {
   enableStaticShadows,
   PerfHUD
 } from './visualRealism.js';
+import { installRoomLight, fetchRoomLight, unpackRoomLight, useRoomLight } from './roomLight.js';
 import { fx } from './effects.js';
 import { flames } from './flames.js';
 import { FireSystem } from './fire.js';
 import { Wellness } from './wellness.js';
+import { Cleanup } from './cleanup.js';
 import { MissionHUD } from './hud.js';
 import { enrichMaterials } from './textures.js';
+
+// Fetched while the rest is being built; see roomLight.js
+const roomLightFiles = { classroom: fetchRoomLight('classroom'), lab: fetchRoomLight('lab') };
+
+// Headsets that do the drawing themselves have far less power than a PC
+const STANDALONE = /OculusBrowser|Quest|Pico/i.test(navigator.userAgent);
 
 class BioVerseApp {
   constructor() {
@@ -64,7 +75,7 @@ class BioVerseApp {
     this.initControls();
     this.initUI();
     this.hud = new MissionHUD(this);
-    this.handsOn = new HandsOn(this, [this.frogStation, this.lungStation, this.burnStation, this.heartStation, this.dnaStation]);
+    this.handsOn = new HandsOn(this, [this.frogStation, this.lungStation, this.burnStation, this.heartStation, this.dnaStation, ...this.labStations]);
     this.looseProps.listenVR(this.vrControls);
     this.fire = new FireSystem(this);
     this.wellness.start();
@@ -100,7 +111,7 @@ class BioVerseApp {
 
     // Fast static shadows (zero dynamic shadow recalculation overhead during VR)
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = STANDALONE ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
 
@@ -110,7 +121,11 @@ class BioVerseApp {
       exposure: 1.0
     });
 
+    installRoomLight();
+
     this.renderer.xr.enabled = true;
+    this.renderer.xr.setFoveation(1); // full detail only where the eyes look most
+    if (STANDALONE) this.renderer.xr.setFramebufferScaleFactor(0.7);
     document.body.appendChild(this.renderer.domElement);
 
     // Frame-budget HUD (enable with ?debug=1 or F3)
@@ -135,6 +150,7 @@ class BioVerseApp {
       this.setupManager?.attachHeldTo(this.vrControls?.grips?.right || this.camera, true);
       this.vrControls?.refreshAudioLabel();
       this.updateGuidanceBanner();
+      this.setHeadsetDrawing(true);
       this.refreshShadowsSoon(200);
       document.getElementById('crosshair')?.classList.add('hidden');
       document.getElementById('action-tooltip')?.classList.add('hidden');
@@ -142,6 +158,7 @@ class BioVerseApp {
 
     this.renderer.xr.addEventListener('sessionend', () => {
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      this.setHeadsetDrawing(false);
       this.setShadowQuality(true);
       this.refreshShadowsSoon(150);
       document.body.classList.remove('vr-session');
@@ -194,13 +211,21 @@ class BioVerseApp {
     this.refreshShadowsSoon();
   }
 
+  /** Pick the lungs up off the table, to put back in the fridge. */
+  takeLungsBack() {
+    if (this.lungStation.dropping) return; // a sample is still sinking
+    this.handsOn?.putBack();
+    if (this.setupManager.takeBack('lungs')) this.updateGuidanceBanner();
+    this.refreshShadowsSoon();
+  }
+
   /** What the HTML panel offers, as buttons on the tables for headset players. */
   buildVRStationButtons() {
     const again = st => [':refresh: เริ่มใหม่', () => st.reset()];
     const frog = this.frogStation;
     const lungs = this.lungStation;
     return [
-      ...[this.burnStation, this.heartStation, this.dnaStation].map(st => addStationButtons(st, [again(st)])),
+      ...[this.burnStation, this.heartStation, this.dnaStation, ...this.labStations].map(st => addStationButtons(st, [again(st)])),
       addStationButtons(frog, [
         again(frog),
         [':frog: หยิบคืน', () => this.takeFrogBack()],
@@ -210,7 +235,8 @@ class BioVerseApp {
       addStationButtons(lungs, [
         ...Object.entries(LUNG_CONDITIONS).map(([id, c]) => [c.label, () => lungs.setCondition(id)]),
         ['หายใจอัตโนมัติ', () => lungs.toggleAuto()],
-        ['ดูถุงลม', () => lungs.toggleAirways()]
+        ['ดูถุงลม', () => lungs.toggleAirways()],
+        [':lungs: หยิบคืน', () => this.takeLungsBack()]
       ])
     ];
   }
@@ -231,6 +257,11 @@ class BioVerseApp {
     this.labRoom = new RealLabRoom(this.scene);
     this.labRoom.setClassroomActive(true);
     this.labRoom.setVisible(false);
+
+    // Advanced experiments on its two island benches
+    this.gelStation = new GelStation(this.labRoom.group, new THREE.Vector3(-1.95, 0.96, 0.35));
+    this.enzymeStation = new EnzymeStation(this.labRoom.group, new THREE.Vector3(3.05, 0.96, 0.35));
+    this.labStations = [this.gelStation, this.enzymeStation];
 
     // The campus outside the windows of whichever room is in use
     this.outdoors = new Outdoors(this.scene);
@@ -269,13 +300,16 @@ class BioVerseApp {
 
     // Sink, medicine cabinet and what happens to those who skip washing
     this.wellness = new Wellness(this);
+    this.cleanup = new Cleanup(this); // bins and paper towels
 
     // Whatever is not furniture can be picked up
     const { labRoom, classroomScene, setupManager } = this;
     this.looseProps = new LooseProps(this, {
-      classroom: { group: classroomScene.group, solids: [classroomScene.group, setupManager.group], skip: [setupManager.cabinets.group, this.wellness.door, this.wellness.stream, this.wellness.pool].filter(Boolean), interactive: classroomScene.interactiveObjects },
-      lab: { group: labRoom.group, solids: [labRoom.group], skip: [labRoom.sash, labRoom.rotor, labRoom.lid], interactive: labRoom.interactiveObjects }
+      classroom: { group: classroomScene.group, solids: [classroomScene.group, setupManager.group], skip: [setupManager.cabinets.group, this.wellness.door, ...this.wellness.running, ...this.cleanup.lids], interactive: classroomScene.interactiveObjects },
+      lab: { group: labRoom.group, solids: [labRoom.group], skip: [labRoom.sash, labRoom.rotor, labRoom.lid, ...this.wellness.running, ...this.cleanup.lids], interactive: labRoom.interactiveObjects }
     });
+
+    this.cleanup.start(this.looseProps);
 
     // Collect in-world interactables per room. Only the active room's list
     // is raycast, so hidden rooms cost nothing and cannot be clicked through.
@@ -292,7 +326,7 @@ class BioVerseApp {
       ...this.wellness.interactiveObjects,
       ...this.labRoom.classroomInteractiveObjects
     ];
-    this.labRoomInteractiveObjects = [...this.labRoom.interactiveObjects];
+    this.labRoomInteractiveObjects = [...this.labRoom.interactiveObjects, ...this.labStations.flatMap(st => st.interactiveObjects)];
     this.interactiveObjects = [...this.classroomInteractiveObjects];
 
     // Balance IBL per material and bake one static shadow pass for all props.
@@ -302,17 +336,182 @@ class BioVerseApp {
     tuneMaterials(this.scene, 1.0);
     enableStaticShadows(this.scene);
     this.setShadowQuality(true);
+    this.loadRoomLight();
+    // The teacher's model arrives later than the rest: ready it at once, not when it comes into view
+    this.aiAvatar.teacher.ready.then(() => {
+      if (this.headset) this.headset.cold = true;
+      else this.renderer.compile(this.scene, this.camera);
+    });
     this.bakeProbe();
     this.refreshShadowsSoon(260);
   }
 
   /** Desktop gets a sharp sun shadow and soft lamp or fire shadows; a headset gets the light version. */
   setShadowQuality(high) {
-    const size = high ? Math.min(4096, this.renderer.capabilities.maxTextureSize) : 1024;
+    const size = high ? Math.min(4096, this.renderer.capabilities.maxTextureSize) : 2048; // drawn only when something has moved, so a sharp one costs nothing per frame
     this.classroomScene?.setShadowMapSize(size);
     this.labRoom?.setShadowMapSize(size);
     if (this.classroomScene) this.classroomScene.fillLight.castShadow = high;
     [this.classroomScene, this.labRoom].forEach(room => room?.shafts.userData.setQuality(high));
+  }
+
+  /** While a headset is on, still things are drawn together (see vrBatch.js). */
+  setHeadsetDrawing(on) {
+    this.headset = on ? { batches: {} } : (Object.values(this.headset?.batches || {}).forEach(b => b.dispose()), null);
+    this.scene.matrixWorldAutoUpdate = !on;
+    if (!on) [this.classroomScene, this.labRoom].forEach(r => (r.group.matrixWorldAutoUpdate = true));
+    this.outdoors.group.visible = this.worldVisible;
+    this.vrPace = null;
+    if (on) this.prepareHeadsetFrame();
+  }
+
+  /** Draw all round once, very small: shaders and textures are ready before they first come into view. */
+  warmUp() {
+    const { renderer, scene } = this;
+    const target = new THREE.WebGLRenderTarget(32, 32);
+    // Same colours and tone mapping as the headset's own picture, so the same shaders are made
+    target.isXRRenderTarget = true;
+    target.texture.colorSpace = renderer.outputColorSpace;
+    const eye = new THREE.PerspectiveCamera(100, 1, 0.05, 140);
+    const { enabled } = renderer.xr;
+    const before = renderer.getRenderTarget();
+    renderer.xr.enabled = false;
+    // Things that only show up later too: lasers, labels, flames, experiment parts.
+    // Not what brings its own lights, since that changes every shader.
+    const away = this.activeRoom === 'lab' ? this.classroomScene.group : this.labRoom.group;
+    const shown = [];
+    const reveal = o => {
+      if (o === away) return;
+      if (!o.visible) {
+        let lit = false;
+        o.traverse(c => (lit ||= c.isLight));
+        if (lit) return;
+        shown.push(o);
+        o.visible = true;
+      }
+      o.children.forEach(reveal);
+    };
+    const parts = this.headset.batches[this.activeRoom];
+    const reach = new THREE.Frustum(...Array.from({ length: 6 }, () => new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e4)));
+    for (let i = 0; i < 3; i++) parts.update(reach, new THREE.Vector3(0, 1.6, 0)); // every mesh looked at once, before revealing
+    reveal(scene);
+    for (const [x, y] of [[0, 0], [0, 1.57], [0, 3.14], [0, -1.57], [-1.57, 0], [1.57, 0]]) {
+      eye.position.set(0, 1.6, 0);
+      eye.rotation.set(x, y, 0, 'YXZ');
+      eye.updateMatrixWorld(true);
+      renderer.setRenderTarget(target);
+      renderer.render(scene, eye);
+    }
+    renderer.setRenderTarget(before);
+    renderer.xr.enabled = enabled;
+    shown.forEach(o => (o.visible = false));
+    target.dispose();
+  }
+
+  /** Sunbeams are the one costly part of the light: fade them out if the headset keeps missing frames. */
+  keepHeadsetSmooth(delta) {
+    const p = (this.vrPace ??= { frames: -180, late: 0, strength: 1, fading: false }); // the first seconds are loading
+    if (p.strength <= 0) return;
+    if (p.fading) {
+      p.strength = Math.max(0, p.strength - delta);
+      [this.classroomScene, this.labRoom].forEach(room => room.shafts.userData.strength(p.strength));
+      return;
+    }
+    const rate = this.renderer.xr.getSession()?.frameRate || 72;
+    if (++p.frames > 0 && delta > 1.5 / rate) p.late++;
+    if (p.frames < rate * 3) return;
+    p.fading = p.late > p.frames * 0.1;
+    p.frames = p.late = 0;
+  }
+
+  /** On a PC too slow for full sharpness, draw fewer pixels until it is smooth. */
+  keepSmooth(delta) {
+    const s = (this.smooth ??= { time: 0, frames: -90, tries: 0 });
+    if (s.done || document.hidden) return;
+    if (++s.frames <= 0) return;
+    s.time += delta;
+    if (s.frames < 90) return;
+    const took = s.time / s.frames;
+    s.frames = -10;
+    s.time = 0;
+    const now = this.renderer.getPixelRatio();
+    // Fewer pixels changed nothing (a battery saver holding back the browser): sharp again
+    if (s.last && took > s.last * 0.92) {
+      this.renderer.setPixelRatio(s.sharp);
+      s.done = true;
+      return;
+    }
+    s.last = null;
+    if (took < 0.021 || now <= 1) return;
+    s.last = took;
+    s.sharp = now;
+    this.renderer.setPixelRatio(Math.max(1, now - 0.5));
+  }
+
+  prepareHeadsetFrame() {
+    const { headset: h, activeRoom } = this;
+    const [room, away] = activeRoom === 'lab' ? [this.labRoom, this.classroomScene] : [this.classroomScene, this.labRoom];
+    if (h.room !== activeRoom) {
+      // The room out of sight stands still
+      [room, away].forEach(r => (r.group.matrixWorldAutoUpdate = r === room));
+      room.group.updateMatrixWorld(true);
+      h.room = activeRoom;
+    }
+    this.scene.updateMatrixWorld();
+    if (!h.batches[activeRoom]) {
+      h.cold = true;
+      h.batches[activeRoom] = new VrBatch(this.scene, [
+        this.outdoors.group, this.cameraDolly, this.aiAvatar.group, away.group, ...Object.values(h.batches).map(b => b.group)
+      ]);
+    }
+    for (const [name, batch] of Object.entries(h.batches)) batch.group.visible = name === activeRoom && this.worldVisible;
+
+    if (h.cold && this.worldVisible) {
+      h.cold = false;
+      this.warmUp();
+    }
+
+    // The campus is only drawn while a window is in view
+    const camera = this.renderer.xr.isPresenting ? this.renderer.xr.getCamera() : this.camera;
+    const { at, size: [w, tall], facing } = room.lightPlan().windows;
+    h.view ??= new THREE.Frustum();
+    h.eye ??= new THREE.Vector3();
+    h.view.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    h.view.planes.forEach(plane => (plane.constant += 0.3)); // the head keeps turning while this frame is drawn
+    if (this.worldVisible) h.batches[activeRoom].update(h.view, h.eye.setFromMatrixPosition(camera.matrixWorld));
+    const span = new THREE.Vector3(facing[0] ? 0.2 : w, tall, facing[2] ? 0.2 : w).addScalar(1.4); // room for a quick turn of the head
+    this.outdoors.group.visible = this.worldVisible && at.some(p => h.view.intersectsBox(new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(...p), span)));
+  }
+
+  /** Bounced light made beforehand. A file that comes late is used as soon as it is in. */
+  loadRoomLight() {
+    this.roomLight = {};
+    const plans = { classroom: this.classroomScene, lab: this.labRoom };
+    this.roomLightReady = Promise.all(Object.entries(roomLightFiles).map(async ([name, file]) => {
+      const bytes = await file;
+      const light = bytes && unpackRoomLight(bytes, { ...plans[name].lightPlan(), probe: new THREE.Vector3(0, 1.7, 0) });
+      if (!light) return;
+      this.roomLight[name] = light;
+      if (this.activeRoom !== name || !this.worldVisible) return;
+      useRoomLight(light);
+      if (this.probes) delete this.probes[name];
+      this.bakeProbe();
+    }));
+  }
+
+  /** ?bake=1: work the light out again for both rooms and download the files. */
+  async rebakeLight() {
+    const { bakeRoomLight, saveRoomLight } = await import('./roomLightBake.js');
+    const files = {};
+    for (const name of ['classroom', 'lab']) {
+      this.switchRoom(name);
+      const room = name === 'lab' ? this.labRoom : this.classroomScene;
+      this.scene.updateMatrixWorld(true);
+      files[name] = await saveRoomLight(bakeRoomLight(this.renderer, this.scene, {
+        ...room.lightPlan(), sun: room.sunLight, skip: [this.outdoors.group, this.cameraDolly, this.aiAvatar.group]
+      }), name);
+    }
+    return files;
   }
 
   /** Each room's own reflection probe, taken the first time the room is shown. */
@@ -355,6 +554,7 @@ class BioVerseApp {
     const inClassroom = visible && this.activeRoom === 'classroom';
     const inLab = visible && this.activeRoom === 'lab';
     if (this.probes?.[this.activeRoom]) this.scene.environment = this.probes[this.activeRoom];
+    useRoomLight(visible ? this.roomLight?.[this.activeRoom] : null);
 
     if (this.outdoors) {
       this.outdoors.group.visible = visible;
@@ -375,7 +575,7 @@ class BioVerseApp {
 
     if (visible) {
       this.updateGuidanceBanner(inLab
-        ? ':flask: ห้องแล็บวิจัย: สำรวจตู้ดูดควัน เครื่องปั่นเหวี่ยง จอวัดผล และอุปกรณ์ความปลอดภัย (กด L เพื่อสลับห้อง)'
+        ? ':flask: ห้องแล็บวิจัย: โต๊ะซ้ายสืบคดีด้วย DNA โต๊ะขวาเอนไซม์กับอุณหภูมิ (กด L เพื่อกลับ)'
         : null);
     }
     this.updateRoomUI();
@@ -746,7 +946,7 @@ class BioVerseApp {
     if (microRes) return;
 
     // 4. Hands-on experiments
-    if ([this.burnStation, this.heartStation, this.dnaStation, this.lungStation, this.frogStation].some(st => st.handleClick(obj))) {
+    if ([this.burnStation, this.heartStation, this.dnaStation, this.lungStation, this.frogStation, ...this.labStations].some(st => st.handleClick(obj))) {
       return;
     }
   }
@@ -1567,11 +1767,13 @@ class BioVerseApp {
       this.dnaStation.update(time, delta);
       this.lungStation.update(time, delta);
       this.frogStation.update(time, delta);
+      if (this.activeRoom === 'lab') this.labStations.forEach(st => st.update(time, delta));
       this.setupManager.cabinets.update(delta);
       this.handsOn?.update();
       this.looseProps.update(delta);
       this.fire.update(time, delta);
       this.wellness.update(time, delta);
+      this.cleanup.update(delta);
       flames.update(time, delta, this.worldVisible && !this.isLookingThroughEyepiece);
 
       this.camera.getWorldPosition(this._playerWorldPos);
@@ -1595,6 +1797,10 @@ class BioVerseApp {
 
       // The eyepiece screen covers the whole room, so drawing it would be wasted
       if (isVR || !document.body.classList.contains('microscope-mode')) {
+        if (this.headset) {
+          this.prepareHeadsetFrame();
+          if (isVR) this.keepHeadsetSmooth(delta);
+        } else this.keepSmooth(delta);
         this.renderer.render(this.scene, this.camera);
       }
     });
@@ -1602,11 +1808,12 @@ class BioVerseApp {
 }
 
 // Start Application on Load (handles both already loaded and pending DOM)
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => {
-    new BioVerseApp();
-  });
-} else {
-  new BioVerseApp();
-}
+const start = async () => {
+  // Better a short wait than the light changing before the player's eyes
+  await Promise.race([roomLightFiles.classroom, new Promise(done => setTimeout(done, 4000))]);
+  const app = new BioVerseApp();
+  if (new URLSearchParams(location.search).has('bake')) app.rebakeLight();
+};
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+else start();
 

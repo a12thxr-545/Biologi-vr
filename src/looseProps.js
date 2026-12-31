@@ -23,7 +23,7 @@ const DOWN = new THREE.Vector3(0, -1, 0);
 const REACH = 3.6;
 const ROOMS = { classroom: { x: 7.495, z: 7.495 }, lab: { x: 6.99, z: 6.49 } };
 const HINT = 'คลิกเพื่อวาง · ล้อเมาส์หมุน · Esc คืนที่เดิม';
-const USE_HINT = { spray: 'กดค้างเพื่อฉีด', pill: 'กดค้างเพื่อกินยา' };
+const USE_HINT = { spray: 'กดค้างเพื่อฉีด', pill: 'กดค้างเพื่อกินยา', wipe: 'กดค้างเพื่อเช็ดมือ' };
 const QUICK = 260; // ms, a longer press uses the thing
 const CHARGE = 20; // s of powder in an extinguisher
 const HIT = new THREE.MeshBasicMaterial({ visible: false });
@@ -220,6 +220,13 @@ export class LooseProps {
       app.wellness.takeMedicine(prop);
       return;
     }
+    if (prop.use === 'wipe') {
+      held.dose = (held.dose || 0) + delta;
+      if (!app.cleanup.wipe(prop, held.dose)) return;
+      held.press = null;
+      held.dose = 0;
+      return;
+    }
     prop.charge ??= 1;
     if (prop.charge <= 0) {
       sound.loop('spray', 0);
@@ -259,7 +266,7 @@ export class LooseProps {
 
   pick(object, controller = null) {
     const prop = this.props.find(p => p.object === object);
-    if (!prop || this.held) return false;
+    if (!prop || this.held || prop.flying) return false;
     const { app } = this;
     if (prop.burnt) {
       fx.label(prop.object.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.3, 0)), 'ร้อนอยู่ ห้ามจับ', '#b91c1c', 0.6);
@@ -330,6 +337,7 @@ export class LooseProps {
   /** Glide back to where it stood at the start. */
   sendHome(prop = this.held && this.letGo()) {
     if (!prop) return;
+    if (prop.paper) return this.app.cleanup.retire(prop);
     // What slid down when this was pulled out goes back on top of it
     const fell = this.props.filter(p => p.fellFrom === prop);
     this.dropWhatWasOn(prop);
@@ -394,6 +402,9 @@ export class LooseProps {
   solve(prop, ray) {
     const grid = this.grid(prop.room);
     const wall = ROOMS[prop.room];
+    const { cleanup } = this.app;
+    const bin = cleanup.aimed(prop.room, ray, REACH, grid);
+    if (bin) return prop.paper ? { bin, mark: bin.at.clone().setY(bin.H + 0.06), radius: bin.R } : { refuse: 'ถังนี้ทิ้งได้เฉพาะกระดาษเช็ดมือ' };
     let hit = grid.cast(ray.origin, ray.direction, REACH);
     // Things already standing around count too: aim at a book to stack on it
     const at = new THREE.Vector3();
@@ -461,6 +472,7 @@ export class LooseProps {
       }
     }
 
+    if (cleanup.over(prop.room, p, half)) return { refuse: 'วางบนถังขยะไม่ได้' };
     const ground = this.groundBelow(prop, p);
     if (this.stationAt(p.x, p.z, ground.y)) return { refuse: 'โต๊ะนี้มีการทดลองอยู่ วางที่อื่นนะ' };
     if (this.onApparatus(p.x, p.z, ground.y, Math.min(half.x, half.z))) return { refuse: 'ตรงนี้มีอุปกรณ์ตั้งอยู่' };
@@ -507,9 +519,9 @@ export class LooseProps {
   }
 
   stationAt(x, z, y) {
-    if (this.app.activeRoom !== 'classroom' || y < 0.7 || y > 1.1) return null;
+    if (y < 0.7 || y > 1.2) return null;
     return this.app.handsOn && [this.app.microStation, ...this.app.handsOn.stations]
-      .find(s => s.isPlaced && s !== this.app.burnStation && Math.abs(x - s.basePosition.x) < 1.24 && Math.abs(z - s.basePosition.z) < 0.56);
+      .find(s => (s.room || 'classroom') === this.app.activeRoom && s.isPlaced && s !== this.app.burnStation && Math.abs(x - s.basePosition.x) < 1.24 && Math.abs(z - s.basePosition.z) < 0.56);
   }
 
   release(ray = this.aimRay()) {
@@ -520,11 +532,14 @@ export class LooseProps {
       if (home.distanceTo(ray.origin) < REACH && ray.distanceToPoint(home) < 0.35) return this.sendHome();
     }
     const spot = this.solve(prop, ray);
+    if (spot.bin && !spot.bin.paper) spot.refuse = `กระดาษเช็ดมือทิ้งที่ถัง "${this.app.cleanup.bins.find(b => b.room === prop.room && b.paper).th}"`;
     if (spot.refuse) {
       fx.label(ray.origin.clone().addScaledVector(ray.direction, 1.2), spot.refuse, '#b45309', 0.6);
       return;
     }
     this.letGo();
+    if (spot.bin) return this.app.cleanup.toss(prop, spot.bin);
+    if (prop.paper) this.app.cleanup.crumple(prop);
     prop.hung = Boolean(spot.hang);
     prop.support = spot.support || null;
     prop.motion = { from: this.pose(prop.object), to: spot, t: 0, time: 0.2, floor: spot.hang ? null : spot.floor, speed: 0 };

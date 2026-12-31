@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { HIDDEN } from './vrBatch.js';
 import { drawLabel, plain } from './icons.js';
 import { sound } from './audio.js';
 
@@ -15,6 +16,7 @@ export class VRControlsManager {
     this.grips = {};
     this.onControllerGripConnected = null;
     this.raycaster = new THREE.Raycaster();
+    this.raycaster.layers.enable(HIDDEN);
     this.tempMatrix = new THREE.Matrix4();
     this.forwardDir = new THREE.Vector3();
     this.sideDir = new THREE.Vector3();

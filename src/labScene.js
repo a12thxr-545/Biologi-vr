@@ -3,7 +3,7 @@ import { compact } from './models/compact.js';
 import { OBSTACLES } from './collision.js';
 import { edgeShade, floorShade, paintedWall, terrazzo, dressFloor, dressWall, dressCeiling } from './textures.js';
 import { sunShafts, panesOf } from './sunShafts.js';
-import { addContactShadow, lampHalos } from './visualRealism.js';
+import { addContactShadow, lampHalos, sunShutters } from './visualRealism.js';
 import { buildLabProps } from './labProps.js';
 import { mat, chrome, steel, darkSteel, rubber, put, rbox, cylinder, sphere, lathe, tube, canvasTexture } from './models/kit.js';
 import { beaker, reagentBottle } from './models/vessels.js';
@@ -171,12 +171,13 @@ export class ClassroomScene {
     const floorGeo = new THREE.PlaneGeometry(16, 16);
     const floorMat = new THREE.MeshStandardMaterial({
       map: this.createFloorTexture(),
-      roughness: 0.28,
-      metalness: 0.02,
+      roughness: 0.95, // matt: the lamps should not mirror in it
+      metalness: 0,
       aoMap: floorShade(16, OBSTACLES.classroom),
-      aoMapIntensity: 0.95
+      aoMapIntensity: 0.7
     });
     dressFloor(floorMat, 6.667);
+    floorMat.roughnessMap = null; // no polished patches
     this.floor = new THREE.Mesh(floorGeo, floorMat);
     this.floor.rotation.x = -Math.PI / 2;
     this.floor.receiveShadow = true;
@@ -189,13 +190,13 @@ export class ClassroomScene {
       map: this.createCeilingTexture(),
       color: 0xffffff,
       roughness: 0.92,
-      emissive: 0x565a5e,
+      emissive: 0x141516,
       aoMap: edgeShade(),
       aoMapIntensity: 0.8
     });
     dressCeiling(ceilMat, 24);
     const ceiling = new THREE.Mesh(ceilGeo, ceilMat);
-    ceiling.position.y = 3.8;
+    ceiling.position.y = 3.796; // a hair below the wall tops, so no light shows through the joint
     ceiling.rotation.x = Math.PI / 2;
     this.group.add(ceiling);
 
@@ -229,6 +230,7 @@ export class ClassroomScene {
 
     // The shell keeps the sun out everywhere but the windows
     [ceiling, leftWall, backWall].forEach(m => (m.userData.blocksSun = true));
+    sunShutters([ceiling, leftWall, backWall]);
 
     // Vinyl cove skirting along all walls
     const bbMat = new THREE.MeshStandardMaterial({ color: 0xaeb6bc, roughness: 0.5 });
@@ -280,6 +282,8 @@ export class ClassroomScene {
     this.chalkCanvas.height = 768;
     this.chalkCtx = this.chalkCanvas.getContext('2d');
     this.chalkTex = new THREE.CanvasTexture(this.chalkCanvas);
+    this.chalkTex.colorSpace = THREE.SRGBColorSpace;
+    this.chalkTex.anisotropy = 8;
 
     const surfaceGeo = new THREE.PlaneGeometry(6.0, 1.95);
     const surfaceMat = new THREE.MeshStandardMaterial({ map: this.chalkTex, roughness: 0.3, metalness: 0.02 });
@@ -618,7 +622,7 @@ export class ClassroomScene {
     sunLight.shadow.camera.near = 1;
     sunLight.shadow.camera.far = 38;
     sunLight.shadow.camera.left = -11;
-    sunLight.shadow.camera.right = 11;
+    sunLight.shadow.camera.right = 12;
     sunLight.shadow.camera.top = 11;
     sunLight.shadow.camera.bottom = -11;
     sunLight.shadow.bias = -0.0004;
@@ -660,7 +664,7 @@ export class ClassroomScene {
     this.group.add(lampHalos([-4.2, 0, 4.2].flatMap(x => [-4.6, 0, 4.6].map(z => [x, z])), 3.748, 2.3));
 
     // 4. Soft central classroom fill light
-    const centerFill = new THREE.PointLight(0xfff8ee, 1.6, 14, 1.2);
+    const centerFill = new THREE.PointLight(0xfff8ee, 0.7, 14, 1.2);
     centerFill.position.set(0, 3.5, 0);
     this.fillLight = centerFill; // borrowed by a table fire, see fire.js
     centerFill.castShadow = true; // switched off in a headset, see main.js
@@ -682,6 +686,19 @@ export class ClassroomScene {
     hands[0].rotation.z = -((now.getHours() % 12) + min / 60) * (Math.PI / 6);
     hands[1].rotation.z = -min * (Math.PI / 30);
     hands[2].rotation.z = -sec * (Math.PI / 30);
+  }
+
+  /** What lights the room, for roomLight.js. */
+  lightPlan() {
+    return {
+      box: new THREE.Box3(new THREE.Vector3(-7.5, 0, -7.5), new THREE.Vector3(7.5, 3.8, 7.5)),
+      lamps: {
+        at: [-4.2, 0, 4.2].flatMap(x => [-4.6, 0, 4.6].map(z => [x, 3.76, z])),
+        size: [0.6, 0.6], color: 0xfff6ea, glow: 29
+      },
+      windows: { at: [-4.2, 0, 4.2].map(z => [-7.5, 2.1, z]), size: [2.76, 2.16], facing: [1, 0, 0] },
+      sky: { color: new THREE.Color(3.6, 4.0, 4.5), ground: new THREE.Color(1.3, 1.4, 1.0), reference: 2 }
+    };
   }
 
   /** Re-allocate the static shadow map for the current device budget. */

@@ -238,10 +238,13 @@ export function labNotebook(w = 0.24, d = 0.3) {
 /** Pump bottle of hand soap. */
 export function soapBottle() {
   const g = new THREE.Group();
+  const white = mat(0xf3f5f7, 0.4);
   put(g, rbox(0.085, 0.15, 0.06, 0.018, 4), ownMat(0x3fae8c, 0.25), 0, 0.075, 0);
-  put(g, cylinder(0.018, 0.022, 0.016, 20), mat(0xf3f5f7, 0.4), 0, 0.157, 0);
-  put(g, cylinder(0.006, 0.006, 0.04, 12), mat(0xf3f5f7, 0.4), 0, 0.183, 0);
-  put(g, tube([[0, 0.202, -0.008], [0, 0.206, 0.02], [0, 0.2, 0.045]], 0.0065, 10, 10), mat(0xf3f5f7, 0.4));
+  put(g, cylinder(0.018, 0.022, 0.016, 20), white, 0, 0.157, 0);
+  const pump = new THREE.Group();
+  put(pump, cylinder(0.006, 0.006, 0.05, 12), white, 0, 0.183, 0);
+  put(pump, cylinder(0.014, 0.012, 0.01, 20), white, 0, 0.208, 0);
+  put(pump, tube([[0, 0.204, 0], [0, 0.206, 0.03], [0, 0.198, 0.05]], 0.006, 12, 10), white);
   const label = canvasTexture(256, 256, (ctx, W, H) => {
     ctx.fillStyle = '#f4faf7';
     ctx.fillRect(0, 0, W, H);
@@ -253,16 +256,25 @@ export function soapBottle() {
     ctx.fillText('ล้างให้นาน 20 วินาที', 128, 172, 230);
   });
   put(g, new THREE.PlaneGeometry(0.056, 0.07), new THREE.MeshStandardMaterial({ map: label, roughness: 0.5 }), 0, 0.075, 0.0304);
-  return fuse(g);
+  g.pump = fuse(pump); // moves on its own when pressed
+  fuse(g).add(pump);
+  return g;
 }
 
-/** Roll of paper towel standing on end. */
+/** Paper towel on an upright holder; `roll` turns when a sheet is pulled. */
 export function towelRoll() {
   const g = new THREE.Group();
-  put(g, lathe([[0.02, 0], [0.058, 0], [0.06, 0.004], [0.06, 0.206], [0.058, 0.21], [0.02, 0.21], [0.02, 0]], 40), mat(0xf7f7f3, 0.95));
-  put(g, cylinder(0.02, 0.02, 0.208, 24, true), mat(0xa9865c, 0.9), 0, 0.105, 0);
-  put(g, rbox(0.002, 0.208, 0.05, 0.0008), mat(0xf1f1ec, 0.95), 0.0605, 0.105, 0.02);
-  return fuse(g);
+  put(g, cylinder(0.068, 0.072, 0.012, 36), chrome(), 0, 0.006, 0);
+  put(g, cylinder(0.006, 0.006, 0.25, 14), chrome(), 0, 0.125, 0);
+  put(g, new THREE.SphereGeometry(0.012, 18, 14), chrome(), 0, 0.255, 0);
+  const roll = new THREE.Group();
+  roll.position.y = 0.013;
+  put(roll, lathe([[0.02, 0], [0.058, 0], [0.06, 0.004], [0.06, 0.206], [0.058, 0.21], [0.02, 0.21], [0.02, 0]], 40), mat(0xf7f7f3, 0.95));
+  put(roll, cylinder(0.02, 0.02, 0.208, 24, true), mat(0xa9865c, 0.9), 0, 0.105, 0);
+  put(roll, rbox(0.002, 0.208, 0.05, 0.0008), mat(0xf1f1ec, 0.95), 0.0605, 0.105, 0.02);
+  g.roll = fuse(roll);
+  compact(g).add(roll);
+  return g;
 }
 
 /** Framed poster: `face` is its texture. Back at z = 0. */

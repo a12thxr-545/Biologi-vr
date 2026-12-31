@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { HIDDEN } from './vrBatch.js';
 import { fx } from './effects.js';
 
 // Where a carried tool sits in front of the camera, unless the item says otherwise
@@ -16,7 +17,7 @@ const VIEW = { pos: [0.1, -0.1, -0.34], rot: [0.3, 0.35, 0] };
  * A quick click sets them down only where they belong: the spot they started
  * on, marked by a frame (putBack), or a target the item itself `accepts`
  * (place). Anywhere else they stay in the hand. Esc or right-click also
- * returns them. With a mouse it plays like a first-person game: the mouse looks
+ * returns them (an item that acts on every press can keep quick clicks `quiet`). With a mouse it plays like a first-person game: the mouse looks
  * around, the tool is carried in front of you, and pressing brings it to
  * whatever the crosshair points at. Dragging a part turns the view too.
  */
@@ -32,6 +33,7 @@ export class HandsOn {
     this.held = null; // a tool that stays in the hand
     this.press = null; // the button is down while a tool is held
     this.ray = new THREE.Raycaster();
+    this.ray.layers.enable(HIDDEN);
     this.ndc = new THREE.Vector2();
     this.plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     this.point = new THREE.Vector3();
@@ -132,7 +134,9 @@ export class HandsOn {
     const { station, item } = target;
     this.plane.constant = -(station.group.position.y + item.height);
     if (!ray.ray.intersectPlane(this.plane, this.point)) return null;
-    return station.group.worldToLocal(this.point.clone());
+    const p = station.group.worldToLocal(this.point.clone());
+    station.sight = { from: station.group.worldToLocal(ray.ray.origin.clone()), to: p.clone() };
+    return p;
   }
 
   begin(found, extra) {
@@ -348,7 +352,7 @@ export class HandsOn {
       }
       const above = this.spot.position.clone();
       above.y += 0.24;
-      fx.label(above, 'วางได้ที่กรอบสีเขียวเท่านั้น', '#b45309', 0.45);
+      if (!item.quiet?.(last)) fx.label(above, 'วางได้ที่กรอบสีเขียวเท่านั้น', '#b45309', 0.45);
     }
     if (!follow) item.hold(last);
   }
@@ -366,7 +370,7 @@ export class HandsOn {
     // Walking away from the table hangs the tool back up
     if (this.held) {
       const away = this.distanceTo(this.held.station) > (this.held.controller ? VR_REACH + 0.4 : 2);
-      if (away || this.app.activeRoom !== 'classroom' || this.app.isLookingThroughEyepiece) this.putBack();
+      if (away || this.app.activeRoom !== (this.held.station.room || 'classroom') || this.app.isLookingThroughEyepiece) this.putBack();
     }
     if (this.held?.follow) this.aim();
     // A dragged part keeps its place on screen while the view turns with it

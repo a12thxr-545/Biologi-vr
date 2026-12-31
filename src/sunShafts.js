@@ -12,6 +12,7 @@ import * as THREE from 'three';
 const SLICES = 6;
 const MOTES = 110;
 const HAZE = 0.21;
+const PER_WINDOW = 4; // panes `panesOf` makes of one window
 
 /**
  * @param panes  { x, y, z, width, height } middle of each pane, in the group's space
@@ -38,9 +39,20 @@ export function sunShafts(panes, normal, sun, color = 0xffe3b8) {
   geometry.setAttribute('at', at);
   geometry.setAttribute('size', size);
   geometry.setAttribute('span', span);
-  const cut = slices => {
+  // One beam for a whole window: a quarter of the layers, for a headset
+  const whole = [];
+  for (let i = 0; i < beams.length; i += PER_WINDOW) {
+    const set = panes.slice(i, i + PER_WINDOW);
+    const range = (at, half) => [Math.min(...set.map(q => at(q) - half(q))), Math.max(...set.map(q => at(q) + half(q)))];
+    const [low, high] = range(q => q.y, q => q.height / 2);
+    const [left, right] = range(q => side.x * q.x + side.z * q.z, q => q.width / 2);
+    const middle = axis => set.reduce((sum, q) => sum + q[axis], 0) / set.length;
+    const pane = { x: middle('x'), y: (low + high) / 2, z: middle('z'), width: right - left, height: high - low };
+    whole.push({ pane, reach: high / drop });
+  }
+  const cut = (list, slices) => {
     let n = 0;
-    beams.forEach(({ pane, reach }) => {
+    list.forEach(({ pane, reach }) => {
       for (let i = 0; i < slices; i++, n++) {
         at.setXYZ(n, pane.x, pane.y, pane.z);
         size.setXY(n, pane.width / 2, pane.height / 2);
@@ -50,7 +62,7 @@ export function sunShafts(panes, normal, sun, color = 0xffe3b8) {
     at.needsUpdate = size.needsUpdate = span.needsUpdate = true;
     geometry.instanceCount = n;
   };
-  cut(SLICES);
+  cut(beams, SLICES);
 
   const uniforms = {
     beam: { value: beam }, side: { value: side }, normal0: { value: normal.clone() },
@@ -142,10 +154,16 @@ export function sunShafts(panes, normal, sun, color = 0xffe3b8) {
     o.userData.noShadow = true;
     group.add(o);
   });
-  /** Fewer slices and no dust in a headset, where every overlapping layer costs. */
+  /** Whole windows and no dust in a headset, where every overlapping layer costs. */
   group.userData.setQuality = high => {
-    cut(high ? SLICES : 2);
+    cut(high ? beams : whole, high ? SLICES : 2);
+    group.userData.strength(1);
     dust.visible = high;
+  };
+  /** 1 is full sunlight in the air, 0 none. */
+  group.userData.strength = s => {
+    uniforms.haze.value = HAZE * s;
+    group.visible = s > 0;
   };
   group.userData.tick = time => { uniforms.time.value = time % 10000; };
   return group;
